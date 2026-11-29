@@ -33,8 +33,11 @@ local function jsNumber(value)
  return 0/0
 end
 local function finite(value) return type(value)=='number' and value==value and value~=math.huge and value~=-math.huge end
-function M.dimension(spec,screen,uniforms,diagnostics)
+function M.dimension(spec,screen,uniforms,diagnostics,options)
  uniforms=uniforms or {}
+ -- Upstream resolveDimension clamps to a caller-supplied minimum (default 1);
+ -- pass viewport origins resolve with min 0.
+ local lower=(options and options.min) or 1
  local result
  if type(spec)=='number' then result=spec
  elseif spec==nil or spec==values.NULL or spec==values.UNDEFINED or spec=='screen' or spec=='auto' or spec=='input' or spec=='resolution' then result=screen
@@ -71,7 +74,7 @@ function M.dimension(spec,screen,uniforms,diagnostics)
   if diagnostics then diagnostics[#diagnostics+1]={stage='dimension',code='ERR_DIMENSION_FALLBACK',spec=spec,fallback='screen'} end
  end
  assert(type(result)=='number' and result==result and result~=math.huge and result~=-math.huge,'Nonfinite dimension')
- return math.max(1,math.floor(result))
+ return math.max(lower,math.floor(result))
 end
 local known={}
 for field in ('id program entryPoint drawMode drawBuffers count countUniform repeat blend conditions workgroups storageBuffers storageTextures name type clear viewport samplerTypes inputs outputs uniforms effectKey effectFunc effectNamespace nodeId stepIndex uniformSpecs uniformAliases inheritsVolumeSize scopedParams defines'):gmatch('%S+') do known[field]=true end

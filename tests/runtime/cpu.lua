@@ -15,6 +15,13 @@ assert(graph.dimension({param='s',power=2,default=4096},256,{}) == 4096)
 assert(graph.dimension({screenDivide='z'},257,{z=2}) == 129)
 assert(graph.dimension('50%',257,{}) == 128)
 assert(graph.dimension({scale=0.1,clamp={min=32}},256,{}) == 32)
+-- Upstream resolveDimension clamps to a caller-supplied minimum (default 1).
+assert(graph.dimension(0,64,{}) == 1)
+assert(graph.dimension(-4,64,{}) == 1)
+assert(graph.dimension(0,64,{},{},{min=0}) == 0)
+assert(graph.dimension(-4,64,{},{},{min=0}) == 0)
+assert(graph.dimension(-2.4,64,{},{},{min=0}) == 0)
+assert(graph.dimension('50%',64,{},{},{min=0}) == 32)
 local valid={passes={{id='p',program='solid',inputs={},outputs={color='t'},uniforms={}}},programs={solid={glsl='void main() {}'}},textures={t={width='screen',height='screen',format='rgba16f'}},allocations={},renderSurface='o0'}
 assert(graph.validate(valid))
 valid.passes[1].unknownExecutionField=true

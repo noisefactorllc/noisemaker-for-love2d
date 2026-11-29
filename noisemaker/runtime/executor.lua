@@ -340,13 +340,20 @@ function M.execute(renderer, pass, uniforms, globals, reads, writes)
     local mode = pass.drawMode or 'fullscreen'
     local captureMode = alphaCaptureMode(pass.blend)
     local alphaBuffers, fullMesh, merge, copy, capture
+    bindInputs(renderer, pass, info, shader, uniforms, globals, reads, attachments)
+    setTargets(g, attachments, mode == 'triangles')
+    -- pass.clear clears the bound colour attachments to transparent black
+    -- before the pass draws, as the WebGL2 reference does for effect and
+    -- scene passes alike.
+    if pass.clear == true then g.clear(0, 0, 0, 0) end
     if captureMode then
       local initialize
       initialize, merge, copy, capture = prepareBlendShaders(renderer, info, captureMode)
+      -- The capture snapshots the pass-begin attachment content, so it runs
+      -- after the clear.
       alphaBuffers, fullMesh = prepareAlpha(renderer, attachments, w, h, initialize)
+      setTargets(g, attachments, mode == 'triangles')
     end
-    bindInputs(renderer, pass, info, shader, uniforms, globals, reads, attachments)
-    setTargets(g, attachments, mode == 'triangles')
     g.setShader(shader)
     selectBlend(g, pass.blend)
     local count = resolveCount(renderer, pass, uniforms, globals, reads, attachments[1], mode)

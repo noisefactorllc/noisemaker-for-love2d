@@ -3,12 +3,13 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT"
 # Focused lane (NM_CHANGED_FILES): when the supervisor lists the candidate's changed
-# paths, run only the checks that exercise authority-derived data and its catalog
-# artifacts: the tests that read the reference lock, the catalog definitions and the
-# boundary cases, plus the generated-artifact checks. Any changed path outside that
-# set falls through to the full suite, which exact-source CI still runs when the
-# variable is unset.
+# paths, run only the checks that exercise them: the tests that read the reference
+# lock, the catalog definitions and the boundary cases, the generated-artifact
+# checks, and, for runtime changes, the graph differential plus the CPU and
+# pass-clear runtime suites. Any changed path outside that set falls through to
+# the full suite, which exact-source CI still runs when the variable is unset.
 focused=0
+runtime=0
 if [ -n "${NM_CHANGED_FILES:-}" ]; then
   focused=1
   for changed in $NM_CHANGED_FILES; do
@@ -16,6 +17,7 @@ if [ -n "${NM_CHANGED_FILES:-}" ]; then
       parity/reference.json|parity/near-policy.json|parity/corpus.json|\
       noisemaker/catalog/*|noisemaker/shaders/source/*|scripts/test|\
       tools/check-frontend.mjs) ;;
+      noisemaker/runtime/*|tests/runtime/cpu.lua|tests/runtime/pass_clear/*) runtime=1 ;;
       *) focused=0 ;;
     esac
   done
@@ -26,6 +28,19 @@ if [ "$focused" -eq 1 ]; then
   node tools/import-palettes.mjs --check
   node tools/import-shaders.mjs --check
   node tools/import-corpus.mjs --check
+  if [ "$runtime" -eq 1 ]; then
+    node tools/check-graph.mjs
+    if [ -n "${LOVE_BIN:-}" ]; then
+      LOVE="$LOVE_BIN"
+    elif command -v love >/dev/null 2>&1; then
+      LOVE=$(command -v love)
+    else
+      echo 'scripts/test: LÖVE is required for the runtime focused lane; set LOVE_BIN.' >&2
+      exit 1
+    fi
+    "$LOVE" tests/unit
+    "$LOVE" tests/runtime/pass_clear
+  fi
   # The frontend differential exercises the reference lock and tools/check-frontend.mjs.
   if [ -n "${LOVE_BIN:-}" ]; then
     LOVE="$LOVE_BIN"
