@@ -158,9 +158,20 @@ local function stage(source, kind, spec)
   end
   local pointSizeName = (pointLowering or pointNativeSize) and uniqueName('nmPointSize') or nil
   local pointClipName = pointLowering and uniqueName('nmPointClip') or nil
+  local viewportRemap = kind == 'vertex' and spec.viewportRemap == true
   local vertexReturn = pointLowering and ('return ' .. pointClipName .. '(gl_Position, ' .. pointSizeName .. ', vertex_position);')
     or pointNativeSize and ('return ' .. pointSizeName .. ' <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : gl_Position;')
     or 'return gl_Position;'
+  if viewportRemap then
+    -- gl.viewport maps clip space into the viewport box; the port's fixed
+    -- projection maps clip space over the whole attachment, so the box becomes
+    -- an affine clip remap. Point quads remap their centre before the corner
+    -- expansion so the sprite keeps its pixel size, like gl_PointSize.
+    vertexReturn = pointLowering
+        and ('gl_Position.xy = nmViewportOffset + nmViewportScale * gl_Position.xy; return ' .. pointClipName .. '(gl_Position, ' .. pointSizeName .. ', vertex_position);')
+        or pointNativeSize and ('return ' .. pointSizeName .. ' <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : vec4(nmViewportOffset + nmViewportScale * gl_Position.xy, gl_Position.zw);')
+        or 'return vec4(nmViewportOffset + nmViewportScale * gl_Position.xy, gl_Position.zw);'
+  end
   local removed = {}
   for _, token in ipairs(tokens) do
     if token.kind == 'directive' and token.text:match('^#%s*version%s+') then
@@ -309,6 +320,11 @@ local function stage(source, kind, spec)
   return center + vec4(offset, 0.0, 0.0);
 }
 ]] end
+  if viewportRemap then
+    header = header .. 'uniform vec2 nmViewportOffset;\nuniform vec2 nmViewportScale;\n'
+    uniforms.nmViewportOffset = {type = 'vec2', count = 1}
+    uniforms.nmViewportScale = {type = 'vec2', count = 1}
+  end
   if uniforms.nmRemapDataTexture then
     header = header .. 'uniform sampler2D nmRemapDataTexture;\nvec4 nmRemapData(int slot) { return texelFetch(nmRemapDataTexture, ivec2(slot, 0), 0); }\n'
   end
@@ -364,9 +380,6 @@ function M.adapt(spec)
   end
   pixel, err = stage(pixelSource, 'pixel', spec)
   if not pixel then return nil, err end
-  local uniforms = {}
-  for key, value in pairs(pixel.uniforms) do uniforms[key] = value end
-  if vertex then for key, value in pairs(vertex.uniforms) do uniforms[key] = value end end
   local defaultVertex = [[#pragma language glsl3
 varying vec2 v_texCoord;
 vec4 position(mat4 transform_projection, vec4 vertex_position) {
@@ -375,6 +388,25 @@ vec4 position(mat4 transform_projection, vec4 vertex_position) {
   return vec4(VertexTexCoord.xy * 2.0 - 1.0, 0.0, 1.0);
 }
 ]]
+  if spec.viewportRemap == true then
+    defaultVertex = [[#pragma language glsl3
+uniform vec2 nmViewportOffset;
+uniform vec2 nmViewportScale;
+varying vec2 v_texCoord;
+vec4 position(mat4 transform_projection, vec4 vertex_position) {
+  VaryingTexCoord.xy = VertexTexCoord.xy;
+  v_texCoord = VertexTexCoord.xy;
+  return vec4(nmViewportOffset + nmViewportScale * (VertexTexCoord.xy * 2.0 - 1.0), 0.0, 1.0);
+}
+]]
+  end
+  local uniforms = {}
+  for key, value in pairs(pixel.uniforms) do uniforms[key] = value end
+  if vertex then for key, value in pairs(vertex.uniforms) do uniforms[key] = value end end
+  if spec.viewportRemap == true and not vertex then
+    uniforms.nmViewportOffset = {type = 'vec2', count = 1}
+    uniforms.nmViewportScale = {type = 'vec2', count = 1}
+  end
   return {
     pixel = pixel.source,
     vertex = vertex and vertex.source or defaultVertex,

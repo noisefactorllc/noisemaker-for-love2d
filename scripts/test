@@ -17,7 +17,7 @@ if [ -n "${NM_CHANGED_FILES:-}" ]; then
       parity/reference.json|parity/near-policy.json|parity/corpus.json|\
       noisemaker/catalog/*|noisemaker/shaders/source/*|scripts/test|\
       tools/check-frontend.mjs) ;;
-      noisemaker/runtime/*|tests/runtime/cpu.lua|tests/runtime/pass_clear/*) runtime=1 ;;
+      noisemaker/runtime/*|tests/runtime/cpu.lua|tests/runtime/pass_clear/*|tests/runtime/pass_viewport/*) runtime=1 ;;
       *) focused=0 ;;
     esac
   done
@@ -40,6 +40,7 @@ if [ "$focused" -eq 1 ]; then
     fi
     "$LOVE" tests/unit
     "$LOVE" tests/runtime/pass_clear
+    "$LOVE" tests/runtime/pass_viewport
   fi
   # The frontend differential exercises the reference lock and tools/check-frontend.mjs.
   if [ -n "${LOVE_BIN:-}" ]; then
@@ -79,6 +80,8 @@ fi
 "$LOVE" tests/unit
 "$LOVE" tests/compiler
 "$LOVE" tests/shaders
+"$LOVE" tests/runtime/pass_clear
+"$LOVE" tests/runtime/pass_viewport
 for tool in check-frontend check-portable check-automation check-inputs check-hooks; do
   LOVE_BIN="$LOVE" node "tools/$tool.mjs"
 done

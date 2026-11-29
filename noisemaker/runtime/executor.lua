@@ -78,7 +78,46 @@ local function send(shader, name, value, spec)
   end
   -- The WebGL2 authority does not dispatch other uniform types (ivec*, uvec*, uint).
 end
+
+-- Programs compiled for a pass with a viewport carry the viewport clip remap,
+-- so the cache key separates them from plain programs of the same program and
+-- draw mode.
+local function hasViewport(pass)
+  return actual(pass.viewport) and type(pass.viewport) == 'table'
+end
+
+local function programKey(pass)
+  return pass.program..':'..(pass.drawMode or 'fullscreen')..(hasViewport(pass) and ':nmViewport' or '')
+end
+
+-- Upstream Pipeline.resolvePassViewport: numeric x/y/w/h boxes pass through
+-- unchanged; other specs resolve through the texture-size grammar with omitted
+-- origins at 0 and sizes defaulting to the pipeline dimensions.
+local function resolveViewport(renderer, pass, uniforms, globals)
+  local spec = pass.viewport
+  if not actual(spec) or type(spec) ~= 'table' then return nil end
+  if type(spec.x) == 'number' and type(spec.y) == 'number'
+      and type(spec.w) == 'number' and type(spec.h) == 'number' then
+    return {x = spec.x, y = spec.y, w = spec.w, h = spec.h}
+  end
+  local lower = {min = 0}
+  -- Pass uniforms resolve like the shader's own uniforms: the pass table
+  -- first, then the globals, as bindInputs and the skip conditions do.
+  local view = setmetatable({}, {__index = function(_, key)
+    local value = uniforms[key]
+    if not actual(value) then value = globals[key] end
+    return value
+  end})
+  return {
+    x = graphlib.dimension(spec.x or 0, renderer.width, view, nil, lower),
+    y = graphlib.dimension(spec.y or 0, renderer.height, view, nil, lower),
+    w = (spec.w or spec.width) and graphlib.dimension(spec.w or spec.width, renderer.width, view) or renderer.width,
+    h = (spec.h or spec.height) and graphlib.dimension(spec.h or spec.height, renderer.height, view) or renderer.height,
+  }
+end
 M.send = send
+M.programKey = programKey
+M.hasViewport = hasViewport
 local function remapData(renderer, info, uniforms, globals)
   local layout = info.spec.uniformLayout
   if not layout then fail('ERR_UNIFORM_LAYOUT', 'Remap shader requires uniformLayout', {program=info.spec.path}) end
@@ -295,10 +334,10 @@ local function drawGeometry(g, mesh, count, mode, meshMode)
   if mode == 'billboards' or meshMode == 'point_quads' then g.drawInstanced(mesh, count)
   else g.draw(mesh) end
 end
-local function prepareAlpha(renderer, attachments, w, h, initialize)
+local function prepareAlpha(renderer, attachments, w, h, initialize, viewport)
   local g = love.graphics
   local buffers = {}
-  local mesh = renderer:_mesh(w, h, 1, 'fullscreen')
+  local mesh = renderer:_mesh(w, h, 1, viewport and 'fullscreen_viewport' or 'fullscreen')
   for i, target in ipairs(attachments) do
     local pair = blendScratch(renderer, target)
     buffers[i] = pair.alpha
@@ -334,9 +373,22 @@ function M.execute(renderer, pass, uniforms, globals, reads, writes)
   local g = love.graphics
   g.push('all')
   local ok, err = xpcall(function()
-    local info = renderer.programs[pass.program..':'..(pass.drawMode or 'fullscreen')]
+    local info = renderer.programs[programKey(pass)]
     local shader = info.shader
     local attachments, names, w, h = prepareAttachments(renderer, pass, writes)
+    -- Upstream applies the pass viewport on both texture outputs and screen;
+    -- the port renders texture-output passes only.
+    local viewport = resolveViewport(renderer, pass, uniforms, globals)
+    local nmOffset, nmScale
+    if viewport then
+      -- gl.viewport maps clip space into the box; the port's fixed projection
+      -- maps clip space over the whole attachment, so the box becomes an
+      -- affine clip remap. Authored y addresses the bottom row.
+      nmScale = {viewport.w / w, viewport.h / h}
+      nmOffset = {2 * viewport.x / w - 1 + viewport.w / w, 1 - 2 * viewport.y / h - viewport.h / h}
+      shader:send('nmViewportScale', nmScale)
+      shader:send('nmViewportOffset', nmOffset)
+    end
     local mode = pass.drawMode or 'fullscreen'
     local captureMode = alphaCaptureMode(pass.blend)
     local alphaBuffers, fullMesh, merge, copy, capture
@@ -351,13 +403,17 @@ function M.execute(renderer, pass, uniforms, globals, reads, writes)
       initialize, merge, copy, capture = prepareBlendShaders(renderer, info, captureMode)
       -- The capture snapshots the pass-begin attachment content, so it runs
       -- after the clear.
-      alphaBuffers, fullMesh = prepareAlpha(renderer, attachments, w, h, initialize)
+      alphaBuffers, fullMesh = prepareAlpha(renderer, attachments, w, h, initialize, viewport)
       setTargets(g, attachments, mode == 'triangles')
     end
     g.setShader(shader)
     selectBlend(g, pass.blend)
     local count = resolveCount(renderer, pass, uniforms, globals, reads, attachments[1], mode)
     local meshMode = info.adapted.drawMode == 'point_quads' and 'point_quads' or mode
+    -- Viewport passes draw a bounded fullscreen quad: the oversized fullscreen
+    -- triangle rasterizes clip positions beyond +-1 that the viewport remap
+    -- pulls back into the attachment.
+    if viewport and meshMode == 'fullscreen' then meshMode = 'fullscreen_viewport' end
     local mesh = renderer:_mesh(w, h, count, meshMode)
     if mode == 'points' and info.adapted.pointNativeSize then g.setPointSize(info.adapted.pointNativeSize) end
     drawGeometry(g, mesh, count, mode, meshMode)
@@ -365,6 +421,7 @@ function M.execute(renderer, pass, uniforms, globals, reads, writes)
       bindInputs(renderer, pass, info, capture, uniforms, globals, reads, alphaBuffers)
       setTargets(g, alphaBuffers, mode == 'triangles')
       g.setShader(capture)
+      if nmScale then capture:send('nmViewportScale', nmScale); capture:send('nmViewportOffset', nmOffset) end
       selectBlend(g, pass.blend)
       drawGeometry(g, mesh, count, mode, meshMode)
       finishAlpha(renderer, attachments, alphaBuffers, fullMesh, merge, copy)

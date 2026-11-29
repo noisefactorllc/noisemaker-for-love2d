@@ -96,9 +96,9 @@ function M.new(graph,options,hookOverrides)
  local self=setmetatable({texturePooling=options.texturePooling==true,graph=graph,width=options.width,height=options.height,uniforms=gatherUniforms(graph),feedbackSurfaces=feedbackSurfaces,persistentSurfaces=persistentSurfaces,external={},externalSources={},owned={},programs={},meshes={},frameIndex=0,lastTime=0,hasTimeReference=false,released=false,provenance={},lastPassCount=0,uploads={},inputManager=inputlib.new({needsMidiNoteGrid=(function() for _,pass in ipairs(graph.passes) do if pass.inputs and pass.inputs.midiNoteGrid then return true end end;return false end)()})},Renderer)
  local result,errors=guard('prepare',function()
   for _,pass in ipairs(graph.passes) do
-   local id=pass.program..':'..(pass.drawMode or 'fullscreen')
+   local id=executor.programKey(pass)
    if not self.programs[id] then
-    local spec=copy(graph.programs[pass.program]);spec.drawMode=pass.drawMode;spec.outputs=keys(normalizedOutputs(pass))
+    local spec=copy(graph.programs[pass.program]);spec.drawMode=pass.drawMode;spec.outputs=keys(normalizedOutputs(pass));spec.viewportRemap=executor.hasViewport(pass) or nil
     local adapted,diag=adapter.adapt(spec)
     if not adapted then diag.stage='shader';diag.program=pass.program;diag.message=diag.message or diag.detail;error(diag,0) end
     local ok,shader=pcall(love.graphics.newShader,adapted.pixel,adapted.vertex)
@@ -180,14 +180,20 @@ local function send(shader,name,value,spec)
 end
 function Renderer:_mesh(w,h,count,drawMode)
  local instanced=drawMode=='billboards' or drawMode=='point_quads'
- local key=drawMode=='fullscreen' and ('full:'..w..':'..h) or ('geometry:'..drawMode)
+ local key=drawMode=='fullscreen' and ('full:'..w..':'..h)
+  or drawMode=='fullscreen_viewport' and ('fullq:'..w..':'..h) or ('geometry:'..drawMode)
  local previous=self.meshes[key]
- if previous and (drawMode=='fullscreen' or instanced or previous:getVertexCount()>=count) then
-  if not instanced and drawMode~='fullscreen' then previous:setDrawRange(1,count) end
+ if previous and (drawMode=='fullscreen' or drawMode=='fullscreen_viewport' or instanced or previous:getVertexCount()>=count) then
+  if not instanced and drawMode~='fullscreen' and drawMode~='fullscreen_viewport' then previous:setDrawRange(1,count) end
   return previous
  end
  local vertices,mode
  if drawMode=='fullscreen' then vertices={{0,0,0,0},{2*w,0,2,0},{0,2*h,0,2}};mode='triangles'
+ elseif drawMode=='fullscreen_viewport' then
+  -- A quad spanning the attachment exactly: the oversized fullscreen triangle
+  -- rasterizes clip positions beyond +-1 that a viewport remap pulls back
+  -- into the attachment, so viewport passes draw a bounded quad instead.
+  vertices={{0,0,0,0},{w,0,1,0},{w,h,1,1},{0,h,0,1}};mode='fan'
  elseif drawMode=='point_quads' then vertices={{-.5,-.5,0,0},{.5,-.5,1,0},{.5,.5,1,1},{-.5,-.5,0,0},{.5,.5,1,1},{-.5,.5,0,1}};mode='triangles'
  else
   local n=drawMode=='billboards' and 6 or count
@@ -206,7 +212,7 @@ end
 function Renderer:_retireFullscreenMeshes()
  local retired={}
  for key,mesh in pairs(self.meshes) do
-  if key:sub(1,5)=='full:' then retired[mesh]=true;self.meshes[key]=nil;mesh:release() end
+  if key:sub(1,5)=='full:' or key:sub(1,6)=='fullq:' then retired[mesh]=true;self.meshes[key]=nil;mesh:release() end
  end
  local kept={}
  for _,resource in ipairs(self.owned) do if not retired[resource] then kept[#kept+1]=resource end end
@@ -314,7 +320,7 @@ function Renderer:setInput(binding,texture,options)
   local textureType=texture:getTextureType()
   local samplerTypes={sampler2D='2d',sampler2DShadow='2d',Image='2d',sampler3D='volume',samplerCube='cube',sampler2DArray='array'}
   for _,pass in ipairs(self.graph.passes) do
-   local info=self.programs[pass.program..':'..(pass.drawMode or 'fullscreen')]
+   local info=self.programs[executor.programKey(pass)]
    for _,sampler in ipairs(keys(pass.inputs)) do
     local id=pass.inputs[sampler]
     if bindsInput(id,binding) then

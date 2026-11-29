@@ -34,7 +34,7 @@ function M.check(graph, resources, programs)
   end
   for _, pass in ipairs(graph.passes) do
     local mode = pass.drawMode or 'fullscreen'
-    local program = programs[pass.program..':'..mode]
+    local program = programs[executor.programKey(pass)]
     if not program then fail('ERR_PROGRAM_NOT_FOUND', 'Prepared program is missing', pass.id, pass.program) end
     if mode=='billboards' or program.adapted and program.adapted.drawMode=='point_quads' then
       if type(g.drawInstanced)~='function' then
