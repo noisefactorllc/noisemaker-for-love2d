@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
-import {existsSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -43,10 +43,11 @@ test('--ids, --tier, --limit and --out keep their behavior',()=>{
 // (and so before the reference browser, which starts after it). The stub LÖVE records any start.
 // The stub is Node itself with a preloaded module, because Windows cannot execute a shell
 // script as LOVE_BIN. The module acts only when Node is started on parity/runner.
-function runWithStub(argv){
+function runWithStub(argv,seed){
  const work=mkdtempSync(join(tmpdir(),'love-parity-args-'))
  try{
-  const stub=join(work,'love-stub.mjs'),marker=join(work,'love-started')
+  const stub=join(work,'love-stub.mjs'),marker=join(work,'love-started'),out=join(work,'out')
+  if(seed)seed(out)
   writeFileSync(stub,"import {appendFileSync} from 'node:fs'\nimport {relative,sep} from 'node:path'\n"+
    "const main=process.argv[1]&&relative(process.cwd(),process.argv[1]).split(sep).join('/')\n"+
    "if(main==='parity/runner'){appendFileSync(process.env.STUB_LOVE_MARKER,main+'\\n');process.exit(3)}\n")
@@ -64,4 +65,21 @@ test('parity-summary stops on an unknown case-ID argument before the native runn
  const known=runWithStub(['coverage-synth_noise'])
  assert.notEqual(known.status,0)
  assert.equal(known.loveStarted?.trim(),'parity/runner')
+})
+
+test('parity-summary reclaims a leftover output tree before the native runner and stops on unknown content',()=>{
+ const leftover=out=>{
+  mkdirSync(join(out,'reference'),{recursive:true});mkdirSync(join(out,'candidate'),{recursive:true});mkdirSync(join(out,'inputs'),{recursive:true})
+  for(const name of ['candidate-source.json','cases.json','results.json','native-capabilities.json'])writeFileSync(join(out,name),'{}')
+ }
+ const reclaimed=runWithStub(['coverage-synth_noise'],leftover)
+ assert.notEqual(reclaimed.status,0)
+ assert.equal(reclaimed.loveStarted?.trim(),'parity/runner')
+ const foreign=out=>{
+  mkdirSync(out,{recursive:true});writeFileSync(join(out,'important.txt'),'keep')
+ }
+ const refused=runWithStub(['coverage-synth_noise'],foreign)
+ assert.notEqual(refused.status,0)
+ assert.match(refused.stderr,/holds unknown content/)
+ assert.equal(refused.loveStarted,null)
 })

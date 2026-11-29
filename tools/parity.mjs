@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import {readFileSync,writeFileSync,readdirSync,mkdirSync,existsSync,statSync} from 'node:fs'
+import {readFileSync,writeFileSync,readdirSync,mkdirSync,existsSync,statSync,rmSync} from 'node:fs'
 import {join,resolve,relative} from 'node:path'
 import {execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
@@ -24,6 +24,12 @@ if(effects.length!==Object.keys(definitions).length||effects.some(id=>!definitio
 execFileSync(process.execPath,['tools/import-corpus.mjs','--check'],{cwd:root,stdio:'inherit'})
 const {tier,limit,out,ids}=parseParityArguments(process.argv.slice(2))
 const output=resolve(out??join(root,'parity/out',new Date().toISOString().replaceAll(':','-')))
+if(out&&existsSync(output)){
+  const known=new Set(['reference','candidate','inputs','candidate-source.json','cases.json','results.json','native-capabilities.json'])
+  const entries=readdirSync(output)
+  if(entries.length&&!entries.every(entry=>known.has(entry)))throw new Error(`--out ${output} holds unknown content; remove it manually`)
+  rmSync(output,{recursive:true,force:true})
+}
 mkdirSync(output,{recursive:true});mkdirSync(join(output,'inputs'),{recursive:true})
 const sha256=bytes=>createHash('sha256').update(bytes).digest('hex')
 const sourceEffects=source=>effects.filter(id=>new RegExp('\\b'+definitions[id].func+'\\s*\\(').test(source))
