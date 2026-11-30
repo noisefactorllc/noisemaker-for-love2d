@@ -2,7 +2,7 @@
   "schema": 1,
   "authority": {
     "repository": "https://github.com/noisefactorllc/noisemaker",
-    "commit": "96f336c69a6a2f1e2b0cf47528068919318c9033"
+    "commit": "3d79815078ffa15d72d775cf403617df68c83cac"
   },
   "sourceCount": 317,
   "programCount": 309,
@@ -2913,8 +2913,8 @@
       "files": {
         "glsl": {
           "path": "noisemaker/shaders/source/render/renderLandscape3d/glsl/landscape.glsl",
-          "sha256": "179f6394c13db68de0b2c0f07551c7a661380b7335421c36c4a3389792ac5f43",
-          "bytes": 14915
+          "sha256": "2d902696294c96a9d96094102ffe40d537fa6b2d010168d10b7f5678acd66d4c",
+          "bytes": 17970
         }
       }
     },
