@@ -48,7 +48,24 @@ test('a host with all direct capabilities also qualifies', () => {
 test('a software or unrecognized renderer cannot enter the GPU lane', () => {
   const value = report()
   value.host.renderer = { vendor: 'Google', device: 'SwiftShader' }
-  assert.throws(() => validateCapabilityReport(value), /Apple GPU/)
+  assert.throws(() => validateCapabilityReport(value), /GPU lane/)
+  const unnamed = report()
+  unnamed.host.renderer = { name: 'OpenGL', vendor: 'Mesa/X.org', device: 'llvmpipe (LLVM 15.0.4, 256 bits)' }
+  assert.throws(() => validateCapabilityReport(unnamed), /GPU lane/)
+  const unknownHost = report()
+  unknownHost.host.renderer = { name: 'OpenGL', vendor: 'NVIDIA Corporation', device: 'NVIDIA GeForce RTX 3060 Ti/PCIe/SSE2' }
+  unknownHost.host.os = 'Android'
+  assert.throws(() => validateCapabilityReport(unknownHost), /GPU lane/)
+})
+
+test('a Linux host with a hardware NVIDIA OpenGL GPU qualifies', () => {
+  const value = report()
+  value.host.os = 'Linux'
+  value.host.renderer = {
+    name: 'OpenGL', vendor: 'NVIDIA Corporation',
+    device: 'NVIDIA RTX 4000 Ada Generation/PCIe/SSE2', version: '3.3.0 NVIDIA 595.99.02',
+  }
+  assert.equal(validateCapabilityReport(value).device, 'NVIDIA RTX 4000 Ada Generation/PCIe/SSE2')
 })
 
 test('required pixel probes and other point-size failures remain blocking', () => {

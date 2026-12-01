@@ -13,12 +13,28 @@ const required = [
 ]
 const all = [...required, 'half_packing', 'gl_PointSize'].sort()
 
+// A qualified GPU lane is Apple Silicon on macOS, or a hardware NVIDIA, AMD or
+// Intel OpenGL GPU on Linux or Windows. Software renderers never qualify.
+const hardwareVendor = /^(NVIDIA Corporation|NVIDIA|AMD|Advanced Micro Devices, Inc\.|Intel)/
+const softwareDevice = /llvmpipe|softpipe|swrast|SwiftShader|lavapipe|blade|virgl/i
+
+function assertQualifiedRenderer(report) {
+  const renderer = report.host?.renderer ?? {}
+  const os = String(report.host?.os ?? report.host?.jit?.os ?? '')
+  if (renderer.vendor === 'Apple' && /^Apple M\d/.test(renderer.device ?? '')) return
+  if (/^(Linux|Windows)$/i.test(os)
+    && /^OpenGL/.test(renderer.name ?? '')
+    && hardwareVendor.test(renderer.vendor ?? '')
+    && !softwareDevice.test(renderer.device ?? '')) return
+  assert.fail('the GPU lane must use a qualified hardware GPU: Apple Silicon on macOS, or an NVIDIA, AMD or Intel OpenGL GPU on Linux or Windows; measured os='
+    + JSON.stringify(os) + ' renderer=' + JSON.stringify(renderer))
+}
+
 export function validateCapabilityReport(report) {
   assert.equal(report?.schema, 'noisemaker-love-capabilities-v1')
   assert.equal(report.host?.love?.major, 11)
   assert.equal(report.host?.love?.minor, 5)
-  assert.equal(report.host?.renderer?.vendor, 'Apple', 'the GPU lane must use an Apple GPU')
-  assert.match(report.host?.renderer?.device ?? '', /^Apple M\d/, 'the GPU lane must use Apple Silicon')
+  assertQualifiedRenderer(report)
   assert.deepEqual(Object.keys(report.probes ?? {}).sort(), all, 'every native probe must run')
   for (const name of required) {
     assert.equal(report.probes[name].status, 'pass', `required native probe ${name}: ${report.probes[name].reason ?? ''}`)
