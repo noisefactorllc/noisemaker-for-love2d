@@ -15,6 +15,7 @@ if os.getenv('NM_PORTABLE_INPUT') then
 end
 local ok, err = xpcall(function()
   assert(jit and jit.version, 'compiler tests require LuaJIT')
+  dofile(root .. '/tests/compiler/diagnostics.lua')
   dofile(root .. '/tests/compiler/graph.lua')
   local compiler = require('noisemaker.compiler.init')
   local program = 'search synth\nsolid(color: #ff0000).write(o0)\nrender(o0)'

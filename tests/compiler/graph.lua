@@ -108,3 +108,93 @@ do
   assert(graph.passes[3].uniforms.color[3]==1 and graph.passes[3].uniforms.color[1]==0)
  end
 end
+
+-- Bare effect aliases in let bindings resolve when called, across chains and search namespaces.
+do
+  local compiler = require('noisemaker.compiler.init')
+  local function validateSource(source)
+    return compiler.validate(compiler.parse(compiler.lex(source)))
+  end
+
+  -- Direct bare alias
+  do
+    local v = validateSource('search synth\nlet x = noise\nx().write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 0, 'expected direct alias to compile: ' .. tostring(v.diagnostics[1] and v.diagnostics[1].message))
+    assert(v.plans[1].chain[1].op == 'synth.noise')
+  end
+
+  -- Chained aliases and filter alias
+  do
+    local v = validateSource('search synth, filter\nlet a = noise\nlet b = a\nlet f = adjust\nb(scaleX: 5).f(brightness: 0.25).write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 0, 'expected chained alias to compile: ' .. tostring(v.diagnostics[1] and v.diagnostics[1].message))
+    assert(v.plans[1].chain[1].op == 'synth.noise' and v.plans[1].chain[1].args.scaleX == 5)
+    assert(v.plans[1].chain[2].op == 'filter.adjust' and v.plans[1].chain[2].args.brightness == 0.25)
+  end
+
+  -- Partial application and chained partial built from bare alias, plus nested chain value
+  do
+    local v = validateSource('search synth, mixer\nlet a = noise\nlet b = a(scaleX: 5)\nlet a = cell\nlet c = b(octaves: 3)\nc().blendMode(tex: b(octaves: 4)).write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 0, 'expected partial-from-alias to compile: ' .. tostring(v.diagnostics[1] and v.diagnostics[1].message))
+    assert(v.plans[1].chain[1].op == 'synth.noise' and v.plans[1].chain[1].args.scaleX == 5 and v.plans[1].chain[1].args.octaves == 3)
+    assert(v.plans[1].chain[2].op == 'synth.noise' and v.plans[1].chain[2].args.scaleX == 5 and v.plans[1].chain[2].args.octaves == 4)
+    assert(v.plans[1].chain[3].op == 'mixer.blendMode')
+  end
+
+  -- Search namespace precedence and from() override on alias
+  do
+    local v = validateSource('search classicNoisedeck, synth\nlet n = noise\nn().write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 0)
+    assert(v.plans[1].chain[1].op == 'classicNoisedeck.noise')
+  end
+  do
+    local v = validateSource('search synth, classicNoisedeck\nlet n = noise\nfrom(classicNoisedeck, n()).write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 0)
+    assert(v.plans[1].chain[1].op == 'classicNoisedeck.noise')
+  end
+
+  -- Reassignment, block scope, effect-name shadowing, and non-alias scalar shadowing
+  do
+    local v = validateSource('search synth\nlet x = noise\nlet x = cell\nx().write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 0 and v.plans[1].chain[1].op == 'synth.cell')
+  end
+  do
+    local v = validateSource('search synth\nif (true) {\n  let x = noise\n  x(scaleX: 5).write(o0)\n}\nrender(o0)')
+    assert(#v.diagnostics == 0 and v.plans[1]['then'][2].chain[1].op == 'synth.noise' and v.plans[1]['then'][2].chain[1].args.scaleX == 5)
+  end
+  do
+    local v = validateSource('search synth\nlet solid = noise\nsolid(scaleX: 5).write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 0 and v.plans[1].chain[1].op == 'synth.noise' and v.plans[1].chain[1].args.scaleX == 5)
+  end
+  do
+    local v = validateSource('search synth\nlet noise = 5\nnoise(scaleX: noise).write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 0 and v.plans[1].chain[1].op == 'synth.noise' and v.plans[1].chain[1].args.scaleX.value == 5)
+  end
+
+  -- Same-name rebinding resolves against the previous alias or partial binding
+  do
+    local v = validateSource('search synth\nlet a = noise\nlet a = a(scaleX: 5)\na().write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 0, 'expected same-name alias rebinding to compile: ' .. tostring(v.diagnostics[1] and v.diagnostics[1].message))
+    assert(v.plans[1].chain[1].op == 'synth.noise' and v.plans[1].chain[1].args.scaleX == 5)
+  end
+  do
+    local v = validateSource('search synth\nlet a = noise(scaleX: 5)\nlet a = a(octaves: 3)\na().write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 0, 'expected same-name partial rebinding to compile: ' .. tostring(v.diagnostics[1] and v.diagnostics[1].message))
+    assert(v.plans[1].chain[1].op == 'synth.noise' and v.plans[1].chain[1].args.scaleX == 5 and v.plans[1].chain[1].args.octaves == 3)
+  end
+  do
+    local v = validateSource('search synth, mixer\nlet noise = noise(5)\nnoise().blendMode(tex: noise(3)).write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 0 and v.plans[1].chain[2].op == 'synth.noise'
+      and v.plans[1].chain[2].args.type == 5 and v.plans[1].chain[2].args.octaves == 5
+      and v.plans[1].chain[2].args.scaleX == 3)
+  end
+
+  -- Unknown and out-of-search aliases keep S001 Unknown effect on the alias name
+  for _, rhs in ipairs({'bogus', 'adjust'}) do
+    local v = validateSource('search synth\nlet x = ' .. rhs .. '\nx().write(o0)\nrender(o0)')
+    local foundS001 = false
+    for _, d in ipairs(v.diagnostics) do
+      if d.code == 'S001' and d.message == "Unknown effect: 'x'" then foundS001 = true end
+    end
+    assert(foundS001, rhs .. ": expected S001 Unknown effect: 'x'")
+  end
+end
