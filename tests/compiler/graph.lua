@@ -274,10 +274,12 @@ do
   do
     local v = compileStages('search synth\nnoise(scaleX: audio(band: 1 / 0)).write(o0)\nrender(o0)')
     assert(#v.diagnostics == 1 and v.diagnostics[1].identifier == 'Infinity' and v.diagnostics[1].message == 'audio() band must resolve to an integer from 0 to 4 (got Infinity)', tostring(v.diagnostics[1] and v.diagnostics[1].message))
+    assert(v.plans[1].chain[1].args.scaleX.band == values.UNDEFINED, 'invalid audio() band must stay present as undefined')
   end
   do
     local v = compileStages('search synth\nlet x = 1 / 0\nnoise(scaleX: audio(band: x)).write(o0)\nrender(o0)')
     assert(#v.diagnostics == 1 and v.diagnostics[1].identifier == '[Number]' and v.diagnostics[1].message == "audio() band must resolve to an integer from 0 to 4 (got null): '[Number]'", tostring(v.diagnostics[1] and v.diagnostics[1].message))
+    assert(v.plans[1].chain[1].args.scaleX.band == values.UNDEFINED, 'invalid let-bound audio() band must stay present as undefined')
   end
   do
     local v = compileStages('search synth\nnoise(scaleX: audio(band: low, channel: 1 / 0)).write(o0)\nrender(o0)')

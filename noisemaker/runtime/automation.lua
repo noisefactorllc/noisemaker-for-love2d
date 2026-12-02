@@ -405,6 +405,9 @@ function M.compileAST(node,resolveEnum,diagnostic)
     end
     if kind=='Audio' then
       local band=enum(at.band,'audioBand',nil,{[0]=true,[1]=true,[2]=true,[3]=true,[4]=true},'audio','band')
+      -- Upstream always keeps the band property on the validated Audio descriptor;
+      -- an invalid band stays present as undefined rather than disappearing.
+      if band==nil then band=values.UNDEFINED end
       local validMin,validMax=true,true
       local min=number(at.min,'audio','min',0,{allowAutomation=true,allowMember=false,clamp01=true,onInvalid=function() validMin=false end},depth)
       local max=number(at.max,'audio','max',1,{allowAutomation=true,allowMember=false,clamp01=true,onInvalid=function() validMax=false end},depth)
@@ -425,7 +428,7 @@ function M.compileAST(node,resolveEnum,diagnostic)
       local name=stringField(at.name,'audio','name')
       local id=stringField(at.id,'audio','id')
       local result={type='Audio',band=band,min=min,max=max,channel=channel,name=name,id=id,
-        _invalid=band==nil or not validMin or not validMax or (at.name~=nil and name==nil) or (at.id~=nil and id==nil) or not validChannel,
+        _invalid=(band==nil or band==values.UNDEFINED) or not validMin or not validMax or (at.name~=nil and name==nil) or (at.id~=nil and id==nil) or not validChannel,
         _ast=at}
       if at._varRef then result._varRef=at._varRef end
       return result
