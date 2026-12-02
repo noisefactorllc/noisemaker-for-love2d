@@ -2,7 +2,7 @@
   "schema": 1,
   "authority": {
     "repository": "https://github.com/noisefactorllc/noisemaker",
-    "commit": "3d79815078ffa15d72d775cf403617df68c83cac"
+    "commit": "fbfd91bafd522b2c0abd9de4baff8b091a97afd7"
   },
   "counts": {
     "definitions": 210,
