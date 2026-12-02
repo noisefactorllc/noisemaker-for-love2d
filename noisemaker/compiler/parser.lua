@@ -303,9 +303,20 @@ function M.parse(tokens,options)
     if t=='LPAREN' then advance(); local expr=parseAdditive();expect('RPAREN',"Expect ')'");return expr end
     fail('P001',string.format('Unexpected token %s at line %d col %d',t,token.line,token.col),token)
   end
+  local NEG_ZERO = tonumber('-0')
+  local function isNegZero(n) return n == 0 and 1 / n == -math.huge end
+  local function negateNumber(n)
+    if n == 0 then return isNegZero(n) and 0 or NEG_ZERO end
+    return -n
+  end
+  local function multiplyNumber(a, b)
+    local product = a * b
+    if product == 0 and (a < 0 or isNegZero(a)) ~= (b < 0 or isNegZero(b)) then return NEG_ZERO end
+    return product
+  end
   local function parseUnary()
     if peek().type=='PLUS' then advance();return parseUnary() end
-    if peek().type=='MINUS' then advance();local val=parseUnary();return {type='Number',value=-toNumber(val),loc=val.loc} end
+    if peek().type=='MINUS' then advance();local val=parseUnary();return {type='Number',value=negateNumber(toNumber(val)),loc=val.loc} end
     return parsePrimary()
   end
   local function parseMultiplicative()
@@ -313,7 +324,7 @@ function M.parse(tokens,options)
     while peek().type=='STAR' or peek().type=='SLASH' do
       local op=advance().type
       local right=parseUnary()
-      node={type='Number',value=op=='STAR' and toNumber(node)*toNumber(right) or toNumber(node)/toNumber(right),loc=node.loc}
+      node={type='Number',value=op=='STAR' and multiplyNumber(toNumber(node),toNumber(right)) or toNumber(node)/toNumber(right),loc=node.loc}
     end
     return node
   end

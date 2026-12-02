@@ -299,7 +299,7 @@ function M.compileAST(node,resolveEnum,diagnostic)
     if at and at.type=='String' then report('S001',at,'String literal not allowed for '..descriptor..'() '..fieldName)
     else
       local message=descriptor=='audio' and fieldName=='band'
-        and ('audio() band must resolve to an integer from 0 to 4 (got '..(result==nil and 'undefined' or tostring(result))..')')
+        and ('audio() band must resolve to an integer from 0 to 4 (got '..values.toJSString(result)..')')
         or (descriptor..'() '..fieldName..' must resolve to a supported enum value')
       report('S002',at,message)
     end
@@ -345,10 +345,10 @@ function M.compileAST(node,resolveEnum,diagnostic)
     if not finite(value) then return reject('S002',descriptor..'() '..fieldName..' must resolve to a finite number') end
     if opts.integer and not integer(value) then return reject('S002',descriptor..'() '..fieldName..' must be an integer') end
     if opts.min~=nil and value<opts.min then
-      return reject('S002',descriptor..'() '..fieldName..' must be at least '..opts.min..' (got '..value..')')
+      return reject('S002',descriptor..'() '..fieldName..' must be at least '..values.toJSString(opts.min)..' (got '..values.toJSString(value)..')')
     end
     if opts.max~=nil and value>opts.max then
-      return reject('S002',descriptor..'() '..fieldName..' must be at most '..opts.max..' (got '..value..')')
+      return reject('S002',descriptor..'() '..fieldName..' must be at most '..values.toJSString(opts.max)..' (got '..values.toJSString(value)..')')
     end
     if opts.clamp01 then return clamp(value,0,1) end
     return value
@@ -414,7 +414,12 @@ function M.compileAST(node,resolveEnum,diagnostic)
         else
           validChannel=false
           if at.channel.type=='String' then report('S001',at.channel,'String literal not allowed for audio() channel')
-          else report('S002',at.channel,'audio() channel must be a positive integer from 1 to 32 (got '..tostring(at.channel.value or at.channel.name or at.channel.type)..')') end
+          else
+            local got=at.channel.value
+            if got==nil or got==values.NULL or got==values.UNDEFINED then got=at.channel.name end
+            if got==nil or got==values.NULL or got==values.UNDEFINED then got=at.channel.type end
+            report('S002',at.channel,'audio() channel must be a positive integer from 1 to 32 (got '..values.toJSString(got)..')')
+          end
         end
       end
       local name=stringField(at.name,'audio','name')

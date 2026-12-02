@@ -99,7 +99,10 @@ function M.encode(value)
   local t=type(x)
   if t=='string' then return quote(x) end
   if t=='boolean' then return tostring(x) end
-  if t=='number' then assert(x==x and x~=math.huge and x~=-math.huge,'JSON nonfinite number'); return string.format('%.17g',x) end
+  if t=='number' then
+   if x~=x or x==math.huge or x==-math.huge then return 'null' end
+   return v.formatJSNumber(x)
+  end
   assert(t=='table','JSON unsupported '..t); assert(not seen[x],'JSON cycle'); seen[x]=true
   local out={}
   if v.isArray(x) or (not v.isObject(x) and #x>0) then

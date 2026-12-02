@@ -32,6 +32,34 @@ local function copy(value)
   return result
 end
 
+-- Mirrors JavaScript JSON.parse(JSON.stringify(node)) used by upstream validator.clone():
+-- non-finite numbers become NULL, -0 normalizes to +0, and UNDEFINED omits object keys
+-- or becomes NULL inside arrays.
+local function jsonClone(value)
+  local t = type(value)
+  if t == 'number' then
+    if value ~= value or value == math.huge or value == -math.huge then return NULL end
+    if value == 0 then return 0 end
+    return value
+  end
+  if t ~= 'table' or value == NULL or value == values.UNDEFINED then return value end
+  local isArr = values.isArray(value)
+  local result = isArr and values.array() or {}
+  if isArr then
+    for i = 1, #value do
+      local item = value[i]
+      result[i] = (item == nil or item == values.UNDEFINED) and NULL or jsonClone(item)
+    end
+  else
+    for k, v in pairs(value) do
+      if k ~= '__nm_order' and v ~= values.UNDEFINED then result[k] = jsonClone(v) end
+    end
+  end
+  if value.type=='Call' and type(result.args)=='table' then result.args=values.array(result.args) end
+  if activeReads and activeReads[value] then activeReads[result] = true end
+  return result
+end
+
 -- A symbol's value in place of the identifier that names it. `_varRef` records the outermost
 -- name, as upstream substitute() does.
 local descriptorFields = {
@@ -56,7 +84,7 @@ local function substituteSymbol(node, symbols, diagnostic, resolving)
     local stack={}
     for i,name in ipairs(resolving) do stack[i]=name end
     stack[#stack+1]=node.name
-    local result=substituteSymbol(copy(symbols[node.name]),symbols,diagnostic,stack)
+    local result=substituteSymbol(jsonClone(symbols[node.name]),symbols,diagnostic,stack)
     if type(result)=='table' and result~=NULL then result._varRef=node._varRef or node.name end
     return result
   end
@@ -114,6 +142,11 @@ local function starter(effect)
 end
 
 local function clamp(value, def)
+  if value == NULL then
+    if type(def.min) == 'number' and 0 < def.min then return def.min end
+    if type(def.max) == 'number' and 0 > def.max then return def.max end
+    return NULL
+  end
   if type(value) ~= 'number' then return value end
   if type(def.min) == 'number' and value < def.min then return def.min end
   if type(def.max) == 'number' and value > def.max then return def.max end
@@ -269,10 +302,10 @@ local function resolveArg(node, def, effectName, symbols, diagnostic)
       number = enumValue(prefix .. '.' .. node.name, symbols)
     end
   end
-  if type(number) == 'number' then
+  if type(number) == 'number' or (node and node.type == 'Number' and number == NULL) then
     if kind == 'member' then return number end
     local bounded = clamp(number, def)
-    if bounded ~= number then diagnostic('S002',node,"Argument out of range for '" .. def.name .. "' in " .. effectName .. '() (got ' .. number .. ', clamped to ' .. bounded .. ')') end
+    if bounded ~= number then diagnostic('S002',node,"Argument out of range for '" .. def.name .. "' in " .. effectName .. '() (got ' .. values.toJSString(number) .. ', clamped to ' .. values.toJSString(bounded) .. ')') end
     -- A number that a let supplied keeps its variable name, as upstream keeps it.
     if (node.type == 'Number' or node.type == 'Boolean') and node._varRef then return {_varRef=node._varRef,value=bounded} end
     return bounded
@@ -302,7 +335,7 @@ function M.validate(ast)
       elseif node.type == 'Func' and node.src then
         name='{' .. node.src:sub(1,30) .. (#node.src>30 and '...' or '') .. '}'
       elseif node.name then name=node.name
-      elseif values.truthy(node.value) then name=tostring(node.value)
+      elseif values.truthy(node.value) then name=values.toJSString(node.value)
       else name='[' .. tostring(node.type or 'unknown') .. ']' end
     end
     local text = message or messages[code]
@@ -314,7 +347,7 @@ function M.validate(ast)
     diagnostics[#diagnostics+1] = item
   end
   local function declareVar(declaration)
-    local expr = substituteSymbol(copy(declaration.expr), symbols, diagnostic, {declaration.name})
+    local expr = substituteSymbol(jsonClone(declaration.expr), symbols, diagnostic, {declaration.name})
     if not expr or expr == NULL or expr.type == 'Ident' and (expr.name == 'null' or expr.name == 'undefined') then
       diagnostic('S004',declaration)
     elseif expr.type=='Member' then
@@ -543,7 +576,7 @@ function M.validate(ast)
     return plan
   end
   local function evalExpr(node)
-    local expr = substituteSymbol(copy(node), symbols, diagnostic)
+    local expr = substituteSymbol(jsonClone(node), symbols, diagnostic)
     if type(expr) == 'table' and expr.type == 'Chain' and expr.chain and expr.chain[1] and expr.chain[1].type == 'Call' then
       local name = resolveName(expr.chain[1])
       if name and starter(registry.getEffect(name)) then diagnostic('S006',expr.chain[1]) end

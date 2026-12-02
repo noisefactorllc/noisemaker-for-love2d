@@ -271,14 +271,13 @@ function M.expand(compilation, options)
             if def and def.define then
               local arg = step.args and step.args[name]
               local value
-              if arg ~= nil and arg ~= NULL then value=argumentValue(arg) end
-              if value == nil then value=def.default end
+              if arg ~= nil then value=argumentValue(arg) else value=def.default end
               if def.type == 'member' then value = enumValue(value) end
               if value ~= nil and value ~= NULL then defines[def.define] = value; defineOrder[#defineOrder+1]=def.define end
             end
           end
           local suffix = ''
-          for _, name in ipairs(defineOrder) do suffix = suffix .. '__' .. name .. '_' .. tostring(defines[name]) end
+          for _, name in ipairs(defineOrder) do suffix = suffix .. '__' .. name .. '_' .. values.toJSString(defines[name]) end
           local shaders = (options.shaderOverrides or {})[step.temp] or effect.shaders
           if not shaders then
             local ok, catalog = pcall(require,'noisemaker.shaders.catalog')
@@ -387,7 +386,7 @@ function M.expand(compilation, options)
               local passSuffix=''
               local passDefineNames=ordered(passDef.defines)
               table.sort(passDefineNames)
-              for _, name in ipairs(passDefineNames) do passSuffix=passSuffix .. '__' .. name .. '_' .. tostring(passDef.defines[name]) end
+              for _, name in ipairs(passDefineNames) do passSuffix=passSuffix .. '__' .. name .. '_' .. values.toJSString(passDef.defines[name]) end
               local base=programs[programName]
               programName=programName .. passSuffix
               if base and not programs[programName] then
