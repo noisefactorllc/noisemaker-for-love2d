@@ -24,6 +24,30 @@
           "review": "2026-12-03: Firefox 153.0 WebGL2 reference and L\u00d6VE 11.5 candidate on a Linux NVIDIA GPU (OpenGL), side by side at native size and at four times: they look the same. 15,388 of 132,612 channels differ by at most 3 (28 by 3, 1,161 by 2); no alpha channel differs."
         }
       ]
+    },
+    "upstream-filter_fibers": {
+      "authority": "fbe0ff3f41dc78cb8956fb2003f870f50a083fa9",
+      "protocol": {
+        "width": 64,
+        "height": 64,
+        "time": 0.25,
+        "frames": 8,
+        "seedPolicy": "authored"
+      },
+      "referenceSha256": "b3c870cb391666e7643989e60cdf9d74a7b71b570639db39d3d452f75e41f942",
+      "candidateSha256": "09d7f760c60526c74163a1139761ca78f0776f8cfc0028c53b203fd535ff7264",
+      "maxChannelDelta": 3,
+      "minSsim": 0.9999,
+      "mechanism": "filter/fibers draws its fibers into a CPU overlay; the native and reference rasterizers differ by 1-3 levels on fiber edges over the color-bars pattern. 1,207 of 16,384 channels differ by at most 3 (1 by 3, 5 by 2); no alpha channel differs.",
+      "review": "2026-12-03: authority moved to fbe0ff3 (the v1.5.37 release commit), which delivers compiled pass uniforms to asyncInit, so fibers(density: 1, alpha: 1, seed: 1) now draws its overlay at density 1, alpha 1 on both sides. The pair was captured there and graded max 3, ssim 0.99999. The same two hashes were measured on both platforms that rendered this case: the CI parity run graded this exact pair on its GPU runner (reference b3c870cb, candidate 09d7f760) and this Linux NVIDIA GPU reproduced it.",
+      "pairs": [
+        {
+          "referenceSha256": "b3c870cb391666e7643989e60cdf9d74a7b71b570639db39d3d452f75e41f942",
+          "candidateSha256": "09d7f760c60526c74163a1139761ca78f0776f8cfc0028c53b203fd535ff7264",
+          "platform": "Linux, NVIDIA GPU (OpenGL), Firefox 153.0 WebGL2 reference, L\u00d6VE 11.5 candidate",
+          "review": "2026-12-03: Firefox 153.0 WebGL2 reference and L\u00d6VE 11.5 candidate on a Linux NVIDIA GPU (OpenGL), side by side at native size and at six times: they look the same. 1,207 of 16,384 channels differ by at most 3 (1 by 3, 5 by 2); no alpha channel differs."
+        }
+      ]
     }
   }
 }
