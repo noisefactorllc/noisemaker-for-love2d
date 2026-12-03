@@ -233,6 +233,11 @@ for(const fixture of cases){
    candidateSha256:sha256(candidateBytes),max:result.max,ssim:result.ssim})
   result.nearPolicy=isReviewed(checks)?'reviewed':{unreviewed:checks||'no policy',referenceSha256:sha256(referenceBytes),candidateSha256:sha256(candidateBytes),protocol}
   console.error('PARITY-NEAR '+JSON.stringify({id:fixture.id,max:result.max,ssim:result.ssim,policy:result.nearPolicy}))
+  // A near capture is reviewed side by side from its own bytes. The runner that
+  // renders a reference may be the only place those bytes exist, so the run
+  // reports each near capture for review.
+  for(const [side,bytes] of [['reference',referenceBytes],['candidate',candidateBytes]])
+   console.error('PARITY-CAPTURE '+JSON.stringify({id:fixture.id,side,sha256:sha256(bytes),base64:bytes.toString('base64')}))
  }
  summary[result.bucket]++
  if(result.uninformative&&(result.bucket==='exact'||result.bucket==='strict')){summary[result.bucket]--;summary.uninformative++;result.pixelBucket=result.bucket;result.bucket='uninformative'}
