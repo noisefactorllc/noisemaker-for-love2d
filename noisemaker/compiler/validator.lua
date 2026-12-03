@@ -245,7 +245,8 @@ local function resolveArg(node, def, effectName, symbols, diagnostic)
       for i=1,size do result[i] = node.value[i] end
       return result
     end
-    if node and node.type == 'String' then diagnostic('S001',node,"String literal not allowed for " .. kind .. " parameter '" .. def.name .. "'") end
+    if node and node.type == 'String' then diagnostic('S001',node,"String literal not allowed for " .. kind .. " parameter '" .. def.name .. "'")
+    elseif node and node.type ~= 'Ident' then diagnostic('S002',node,"Argument out of range for '" .. def.name .. "' in " .. effectName .. '()') end
     return copy(def.default or (size == 3 and {0,0,0} or {0,0,0,1}))
   end
   if kind == 'string' then
@@ -256,15 +257,19 @@ local function resolveArg(node, def, effectName, symbols, diagnostic)
     end
     if not node then return def.default end
     if node.type == 'String' then return node.value end
-    if node.type == 'Ident' and def.choices and def.choices[node.name] ~= nil then return def.choices[node.name] end
+    if node.type == 'Ident' and def.choices then
+      if def.choices[node.name] ~= nil then return def.choices[node.name] end
+      diagnostic('S001',node,"Invalid choice '" .. node.name .. "' for string parameter '" .. def.name .. "'")
+      return def.default
+    end
     diagnostic('S001',node,"String parameter '" .. def.name .. "' requires a quoted string literal, got " .. node.type)
     return def.default
   end
-  if node and node.type == 'String' then
-    diagnostic('S001',node,"String literal not allowed for numeric parameter '" .. def.name .. "' - strings are only valid for type: \"string\" parameters")
-    return copy(def.default)
-  end
   if kind == 'boolean' then
+    if node and node.type == 'String' then
+      diagnostic('S001',node,"String literal not allowed for boolean parameter '" .. def.name .. "'")
+      return def.default == true
+    end
     if node and node.type == 'Boolean' then return node.value end
     if node and node.type == 'Number' then return node.value ~= 0 end
     if node and node.type == 'Ident' and stateValues[node.name] then
@@ -277,7 +282,13 @@ local function resolveArg(node, def, effectName, symbols, diagnostic)
       -- _ast keeps the source text, as upstream keeps it for its unparser.
       return {fn=function(state) return values.truthy(fn(state)) end,_ast=copy(node)}
     end
+    if node and node.type == 'Ident' then diagnostic('S003',node)
+    elseif node then diagnostic('S002',node,"Argument out of range for '" .. def.name .. "' in " .. effectName .. '()') end
     return def.default == true
+  end
+  if node and node.type == 'String' then
+    diagnostic('S001',node,"String literal not allowed for numeric parameter '" .. def.name .. "' - strings are only valid for type: \"string\" parameters")
+    return copy(def.default)
   end
   if node and node.type == 'Func' then
     local fn,err=require('noisemaker.compiler.expressions').compile(node.src)
@@ -334,6 +345,15 @@ function M.validate(ast)
       elseif node.type == 'Member' and type(node.path)=='table' then name=table.concat(node.path,'.')
       elseif node.type == 'Func' and node.src then
         name='{' .. node.src:sub(1,30) .. (#node.src>30 and '...' or '') .. '}'
+      elseif node.type == 'Color' and type(node.value)=='table' then
+        local channels={}
+        for i,value in ipairs(node.value) do
+          for precision=1,17 do
+            local text=string.format('%.' .. precision .. 'g',value)
+            if tonumber(text)==value then channels[i]=text; break end
+          end
+        end
+        name=table.concat(channels,',')
       elseif node.name then name=node.name
       elseif values.truthy(node.value) then name=values.toJSString(node.value)
       else name='[' .. tostring(node.type or 'unknown') .. ']' end
