@@ -41,6 +41,10 @@ if [ "$focused" -eq 1 ]; then
     "$LOVE" tests/unit
     "$LOVE" tests/runtime/pass_clear
     "$LOVE" tests/runtime/pass_viewport
+    # The hooks manager lives in noisemaker/runtime: run the parameter suite and
+    # the hooks lifecycle differential that exercise it for runtime changes.
+    "$LOVE" tests/runtime/parameters
+    LOVE_BIN="$LOVE" node tools/check-hooks.mjs
   fi
   # The frontend differential exercises the reference lock and tools/check-frontend.mjs.
   if [ -n "${LOVE_BIN:-}" ]; then

@@ -41,6 +41,22 @@ invalid_shader_source
   assert(not accepted and rejected[1].stage=='parameter')
   assert(mixed.hooks==oldHooks and mixed.graph.passes[2].uniforms.density==oldDensity and mixed.uploads.node_1_overlayTex.texture==oldUpload,'Rejected hook update changed active state')
   assert(mixed:render{});mixed:release()
+  -- Upstream delivers compiled pass uniforms to the initial asyncInit: the
+  -- overlay's own DSL arguments reach the one-shot overlay, which traces
+  -- differently from the globals defaults.
+  local seededGraph=assert(nm.compile('search filter, synth\nsolid(color: #000000).fibers(seed: 42).write(o0)\nrender(o0)'))
+  local seeded=assert(nm.newRenderer(seededGraph,{width=64,height=64}))
+  assert(seeded.hooks.nodes.node_1.params.seed==42,'Compiled uniform must reach the overlay asyncInit params')
+  assert(seeded.hooks.nodes.node_1.params.density==.5 and seeded.hooks.nodes.node_1.params.alpha==.5,'Compiled params must keep the globals defaults')
+  local plainGraph=assert(nm.compile('search filter, synth\nsolid(color: #000000).fibers().write(o0)\nrender(o0)'))
+  local plain=assert(nm.newRenderer(plainGraph,{width=64,height=64}))
+  assert(plain.hooks.nodes.node_1.params.seed==1,'No DSL argument must leave the globals default')
+  local seededFrame=assert(seeded:render{}):newImageData()
+  local plainFrame=assert(plain:render{}):newImageData()
+  local traced=false
+  for x=0,63 do for y=0,63 do if seededFrame:getPixel(x,y)~=plainFrame:getPixel(x,y) then traced=true;break end end;if traced then break end end
+  assert(traced,'Seed 42 must trace the fibers overlay differently from seed 1')
+  seededFrame:release();plainFrame:release();seeded:release();plain:release()
   local paletteGraph={passes={{id='palette',program='palette',inputs={},outputs={color='global_o0'},uniforms={palette=1},stepIndex=0}},programs={palette={glsl='uniform float palette;out vec4 fragColor;void main(){fragColor=vec4(palette/10.0,0.0,0.0,1.0);}'}},textures={},renderSurface='o0'}
   local paletteRenderer=assert(nm.newRenderer(paletteGraph,{width=2,height=2}))
   local returned,paletteChanged,paletteErrors=pcall(paletteRenderer.setParameter,paletteRenderer,0,'palette',1.5)

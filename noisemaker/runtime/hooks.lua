@@ -30,6 +30,7 @@
 local ffi=require('ffi')
 local bit=require('bit')
 local values=require('noisemaker.compiler.values')
+local registry=require('noisemaker.catalog.registry')
 local skiaFill=require('noisemaker.runtime.skia_fill')
 local M={}
 local TAU=math.pi*2
@@ -296,14 +297,25 @@ function M.new(graph,context)
     local effectKey=type(pass.effectKey)=='string' and pass.effectKey:gsub('%.','/') or pass.effectKey
     if effectKey=='synth/media' then hasMedia=true end
     if overlayEffects[effectKey] and pass.nodeId and not nodes[pass.nodeId] then
-      local defaultDensity=effectKey=='filter/scratches' and 0.3 or 0.5
-      local params={seed=1,density=defaultDensity,alpha=effectKey=='filter/scratches' and 0.75 or 0.5}
-      -- Upstream initial asyncInit receives pipeline.globalUniforms, not pass
-      -- uniforms. DSL values alone do not change the one-shot overlay.
+      local params={}
+      -- Upstream initAsyncEffects now delivers compiled pass uniforms to
+      -- asyncInit(context.params): the effect's globals mapped over pass
+      -- uniforms, each spec default as the last fallback. Node-compiled
+      -- values win over host globals, which this port already mirrors in
+      -- pass.uniforms, so a node's own DSL arguments are not clobbered.
+      local globalsSpec=registry.getEffect(effectKey)
+      globalsSpec=globalsSpec and globalsSpec.globals
+      if globalsSpec then
+        for _,paramName in ipairs(registry.keys(globalsSpec)) do
+          local spec=globalsSpec[paramName]
+          local uniform=type(spec.uniform)=='string' and spec.uniform or paramName
+          local value=pass.uniforms and pass.uniforms[uniform]
+          if value==nil or value==values.UNDEFINED then value=spec.default end
+          if value~=nil and value~=values.UNDEFINED then params[paramName]=value end
+        end
+      end
+      local override=context.paramOverrides and context.paramOverrides[pass.nodeId]
       for _,key in ipairs{'seed','density','alpha'} do
-        local global=context.globalUniforms and context.globalUniforms[key]
-        local override=context.paramOverrides and context.paramOverrides[pass.nodeId]
-        if global~=nil then params[key]=global end
         if override and override[key]~=nil then params[key]=override[key] end
       end
       nodes[pass.nodeId]={nodeId=pass.nodeId,effectKey=effectKey,stepIndex=pass.stepIndex,params=params}

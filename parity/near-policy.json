@@ -2,7 +2,7 @@
   "version": 1,
   "cases": {
     "boundary-filter_fibers__alpha_max": {
-      "authority": "fbfd91bafd522b2c0abd9de4baff8b091a97afd7",
+      "authority": "fbe0ff3f41dc78cb8956fb2003f870f50a083fa9",
       "protocol": {
         "width": 257,
         "height": 129,
@@ -10,18 +10,18 @@
         "frames": 8,
         "seedPolicy": "authored"
       },
-      "referenceSha256": "5d371954f7999989d9d251337241216f284d20014e1c03be62ce81b116699771",
-      "candidateSha256": "ad235b2b5d99de36d2bf7fc274eab3f7cb12f45045592bce15591b65d5f3bd36",
+      "referenceSha256": "9e7605330c02500b2cc8da89c39efb438741bdf8346c646d2c908f6d4933adda",
+      "candidateSha256": "b40c38439ccce8e630670b073b786f8300850df48e21f4d9ee5dd19c21fd3a8a",
       "maxChannelDelta": 3,
       "minSsim": 0.9999,
-      "mechanism": "filter/fibers draws its fibers into a CPU overlay; the native and reference rasterizers differ by 1-3 levels on fiber edges, and alpha 1 doubles the default overlay weight. 16 of 132,612 channels differ by 3.",
-      "review": "2026-10-18: Firefox 153.0 WebGL2 reference and L\u00d6VE 11.5 candidate on Apple M4, side by side at native size: they look the same. 2026-10-22: authority moved to 12751c78, where filter/fibers and its overlay are unchanged; the reference and candidate hashes still bind this policy to that reviewed pair, so a capture that differs from it is unreviewed. 2026-10-23: authority moved to 32d8d3e, where filter/fibers and its overlay are still unchanged; the reference and candidate hashes still bind this policy to that reviewed pair, so a capture that differs from it is unreviewed. 2026-10-24: authority moved to 321c5f85, where filter/fibers and its overlay are unchanged; the reference and candidate hashes still bind this policy to that reviewed pair, so a capture that differs from it is unreviewed. 2026-10-24: authority moved to d0ed94ae, where filter/fibers and its overlay are unchanged; the reference and candidate hashes still bind this policy to that reviewed pair, so a capture that differs from it is unreviewed. 2026-11-08: authority moved to cf95f49c, where filter/fibers and its overlay are unchanged; the reference and candidate hashes still bind this policy to that reviewed pair, so a capture that differs from it is unreviewed. 2026-11-18: authority moved to b631fc2c, where filter/fibers and its overlay are unchanged; the reference and candidate hashes still bind this policy to that reviewed pair, so a capture that differs from it is unreviewed. 2026-11-30: authority moved to 3d798150, where filter/fibers and its overlay are unchanged; the reference and candidate hashes still bind this policy to that reviewed pair, so a capture that differs from it is unreviewed. 2026-12-02: authority moved to fbfd91ba, where filter/fibers and its overlay are unchanged; the reference and candidate hashes still bind this policy to that reviewed pair, so a capture that differs from it is unreviewed.",
+      "mechanism": "filter/fibers draws its fibers into a CPU overlay; the native and reference rasterizers differ by 1-3 levels on fiber edges, and alpha 1 doubles the default overlay weight. 15,388 of 132,612 channels differ by at most 3 (28 by 3, 1,161 by 2); no alpha channel differs.",
+      "review": "2026-10-18: Firefox 153.0 WebGL2 reference and L\u00d6VE 11.5 candidate on Apple M4, side by side at native size: they look the same. 2026-10-22: authority moved to 12751c78, where filter/fibers and its overlay are unchanged; the reference and candidate hashes still bind this policy to that reviewed pair, so a capture that differs from it is unreviewed. 2026-10-23: authority moved to 32d8d3e, where filter/fibers and its overlay are still unchanged; the reference and candidate hashes still bind this policy to that reviewed pair, so a capture that differs from it is unreviewed. 2026-10-24: authority moved to 321c5f85, where filter/fibers and its overlay are unchanged; the reference and candidate hashes still bind this policy to that reviewed pair, so a capture that differs from it is unreviewed. 2026-10-24: authority moved to d0ed94ae, where filter/fibers and its overlay are unchanged; the reference and candidate hashes still bind this policy to that reviewed pair, so a capture that differs from it is unreviewed. 2026-11-08: authority moved to cf95f49c, where filter/fibers and its overlay are unchanged; the reference and candidate hashes still bind this policy to that reviewed pair, so a capture that differs from it is unreviewed. 2026-11-18: authority moved to b631fc2c, where filter/fibers and its overlay are unchanged; the reference and candidate hashes still bind this policy to that reviewed pair, so a capture that differs from it is unreviewed. 2026-11-30: authority moved to 3d798150, where filter/fibers and its overlay are unchanged; the reference and candidate hashes still bind this policy to that reviewed pair, so a capture that differs from it is unreviewed. 2026-12-02: authority moved to fbfd91ba, where filter/fibers and its overlay are unchanged; the reference and candidate hashes still bind this policy to that reviewed pair, so a capture that differs from it is unreviewed. 2026-12-03: authority moved to fbe0ff3 (the v1.5.37 release commit), which delivers compiled pass uniforms to asyncInit, so fibers(alpha: 1) now draws its overlay at alpha 1 on both sides; the overlay behavior changed, the pair was re-captured there, and the earlier pairs (rendered where compiled uniforms were not delivered) no longer reproduce.",
       "pairs": [
         {
-          "referenceSha256": "202147a417cd60c26df3ee53bd3ad50efb6a3e6a759c4995f333118c30971b05",
-          "candidateSha256": "ad235b2b5d99de36d2bf7fc274eab3f7cb12f45045592bce15591b65d5f3bd36",
-          "platform": "Windows 11, NVIDIA GeForce RTX 3060 Ti (driver 610.60), Firefox 153.0 WebGL2 reference on native OpenGL (NM_REFERENCE_GL=native)",
-          "review": "2026-11-21: Firefox 153.0 WebGL2 reference on native OpenGL and L\u00d6VE 11.5 candidate on an NVIDIA GeForce RTX 3060 Ti, side by side at native size and at four times: they look the same. The candidate bytes equal the reviewed Apple M4 candidate's. 19 of 132,612 channels differ by 3; no alpha channel differs."
+          "referenceSha256": "9e7605330c02500b2cc8da89c39efb438741bdf8346c646d2c908f6d4933adda",
+          "candidateSha256": "b40c38439ccce8e630670b073b786f8300850df48e21f4d9ee5dd19c21fd3a8a",
+          "platform": "Linux, NVIDIA GPU (OpenGL), Firefox 153.0 WebGL2 reference, L\u00d6VE 11.5 candidate",
+          "review": "2026-12-03: Firefox 153.0 WebGL2 reference and L\u00d6VE 11.5 candidate on a Linux NVIDIA GPU (OpenGL), side by side at native size and at four times: they look the same. 15,388 of 132,612 channels differ by at most 3 (28 by 3, 1,161 by 2); no alpha channel differs."
         }
       ]
     }
