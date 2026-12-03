@@ -399,9 +399,6 @@ function M.validate(ast)
       diagnostic('S004',declaration)
     elseif expr.type == 'Ident' and not symbols[expr.name] and not stateValues[expr.name]
       and not resolveName({name=expr.name}) then
-      -- A bare name that no symbol, state value, or search-order effect declares is
-      -- unresolved: report S003 at the declaration and store nothing, so uses of the
-      -- declared name keep their own diagnostics instead of inheriting this identifier.
       diagnostic('S003',expr)
     elseif expr.type=='Member' then
       local resolved=enumValue(expr.path,symbols)
