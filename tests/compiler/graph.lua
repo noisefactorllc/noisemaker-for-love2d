@@ -198,3 +198,90 @@ do
     assert(foundS001, rhs .. ": expected S001 Unknown effect: 'x'")
   end
 end
+
+-- Unresolved identifier let bindings report S003 at declaration and bind nothing,
+-- so uses of the declared name keep their own parameter diagnostics.
+do
+  local compiler = require('noisemaker.compiler.init')
+  local function validateSource(source)
+    return compiler.validate(compiler.parse(compiler.lex(source)))
+  end
+
+  -- String-parameter uses: declaration S003 names the unresolved right-hand side,
+  -- the call site S001 names the declared variable.
+  for _, rhs in ipairs({'bogus', 'left'}) do
+    local v = validateSource('search synth, filter\nlet x = ' .. rhs .. '\nnoise().text(justify: x).write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 2, rhs .. ': expected 2 diagnostics, got ' .. #v.diagnostics)
+    assert(v.diagnostics[1].code == 'S003' and v.diagnostics[1].severity == 'error'
+      and v.diagnostics[1].message == "Variable used before assignment: '" .. rhs .. "'"
+      and v.diagnostics[1].identifier == rhs, rhs .. ' declaration diagnostic')
+    assert(v.diagnostics[2].code == 'S001' and v.diagnostics[2].severity == 'error'
+      and v.diagnostics[2].message == "Invalid choice 'x' for string parameter 'justify'"
+      and v.diagnostics[2].identifier == 'x', rhs .. ' call-site diagnostic')
+  end
+
+  -- Boolean-parameter uses keep the declared name at the call site too.
+  do
+    local v = validateSource('search synth\nlet x = bogus\nnoise(ridges: x).write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 2 and v.diagnostics[1].code == 'S003' and v.diagnostics[1].severity == 'error'
+      and v.diagnostics[1].message == "Variable used before assignment: 'bogus'"
+      and v.diagnostics[1].identifier == 'bogus')
+    assert(v.diagnostics[2].code == 'S003' and v.diagnostics[2].severity == 'error'
+      and v.diagnostics[2].message == "Variable used before assignment: 'x'"
+      and v.diagnostics[2].identifier == 'x')
+  end
+
+  -- Numeric-parameter uses and chained lets report each unresolved name once.
+  do
+    local v = validateSource('search synth\nlet x = bogus\nnoise(scaleX: x).write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 2 and v.diagnostics[1].identifier == 'bogus' and v.diagnostics[2].identifier == 'x')
+  end
+  do
+    local v = validateSource('search synth\nlet x = bogus\nlet y = x\nnoise(scaleX: y).write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 3 and v.diagnostics[1].identifier == 'bogus'
+      and v.diagnostics[2].identifier == 'x' and v.diagnostics[3].identifier == 'y')
+  end
+
+  -- A failed rebinding keeps the previous scalar binding and its variable name.
+  do
+    local v = validateSource('search synth\nlet x = 10\nlet x = bogus\nnoise(scaleX: x).write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 1 and v.diagnostics[1].code == 'S003' and v.diagnostics[1].identifier == 'bogus')
+    assert(v.plans[1].chain[1].args.scaleX._varRef == 'x' and v.plans[1].chain[1].args.scaleX.value == 10)
+  end
+
+  -- Trailing, block-scoped, and bare-value lets all report S003 at the declaration.
+  do
+    local v = validateSource('search synth\nnoise().write(o0)\nlet x = bogus\nrender(o0)')
+    assert(#v.diagnostics == 1 and v.diagnostics[1].code == 'S003' and v.diagnostics[1].identifier == 'bogus')
+  end
+  do
+    local v = validateSource('search synth\nif (true) {\n  let x = bogus\n  noise(scaleX: x).write(o0)\n}\nrender(o0)')
+    assert(#v.diagnostics == 2 and v.diagnostics[1].identifier == 'bogus' and v.diagnostics[2].identifier == 'x')
+  end
+  do
+    local v = validateSource('search synth\nlet x = none\nnoise().write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 1 and v.diagnostics[1].code == 'S003' and v.diagnostics[1].identifier == 'none')
+  end
+
+  -- An out-of-search effect alias stays unresolved for value lets.
+  do
+    local v = validateSource('search synth\nlet x = adjust\nnoise().write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 1 and v.diagnostics[1].code == 'S003'
+      and v.diagnostics[1].message == "Variable used before assignment: 'adjust'"
+      and v.diagnostics[1].identifier == 'adjust')
+  end
+
+  -- Null and undefined keeps S004 at the declaration.
+  do
+    local v = validateSource('search synth\nlet x = null\nnoise().write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 1 and v.diagnostics[1].code == 'S004')
+  end
+
+  -- Valid controls: scalars, chained scalars, state values, and search-order
+  -- effect identifiers keep binding and compiling without diagnostics.
+  do
+    local v = validateSource('search synth\nlet a = 12\nlet b = a\nlet t = time\nlet s = solid\nnoise(scaleX: b, speed: t).write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 0, 'unexpected diagnostic on valid let controls: ' .. tostring(v.diagnostics[1] and v.diagnostics[1].message))
+    assert(v.plans[1].chain[1].args.scaleX.value == 12)
+  end
+end
