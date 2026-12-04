@@ -40,6 +40,24 @@ invalid_shader_source
   local accepted,rejected=mixed:setParameter(1,'density',.2);mixed._upload=upload
   assert(not accepted and rejected[1].stage=='parameter')
   assert(mixed.hooks==oldHooks and mixed.graph.passes[2].uniforms.density==oldDensity and mixed.uploads.node_1_overlayTex.texture==oldUpload,'Rejected hook update changed active state')
+  -- Upstream swapGraph rolls a rebuild back when a hook fails after the swap
+  -- took, and its guarded cleanup keeps that rollback repeatable. The port
+  -- runs the candidate's hook init inside the candidate build, so the same
+  -- failure refuses the swap before the reclamation stages: the accepted
+  -- handles survive, the failed candidate is reclaimed, and the accepted
+  -- graph keeps rendering.
+  local rollbackHooks,rollbackSurface,rollbackUpload=mixed.hooks,mixed.resources.surfaces.o0.read,mixed.uploads.node_1_overlayTex.texture
+  local rollbackStats={}
+  love.graphics.getStats(rollbackStats)
+  local rollbackCanvases=rollbackStats.canvases
+  local cls=getmetatable(mixed)
+  local classUpload=cls._upload;cls._upload=function()error('injected candidate hook failure')end
+  local rolledBack,rollbackDiags=mixed:setParameter(0,'mode',0)
+  cls._upload=classUpload
+  assert(not rolledBack and rollbackDiags[1].stage=='prepare' and rollbackDiags[1].code=='ERR_RUNTIME')
+  love.graphics.getStats(rollbackStats)
+  assert(rollbackStats.canvases==rollbackCanvases,'A failed candidate hook init must reclaim the candidate')
+  assert(mixed.hooks==rollbackHooks and mixed.resources.surfaces.o0.read==rollbackSurface and mixed.uploads.node_1_overlayTex.texture==rollbackUpload,'Failed candidate hooks changed active state')
   assert(mixed:render{});mixed:release()
   -- Upstream swapGraph reclamation at the define rebuild: a refused swap hands
   -- the accepted resources back untouched, and a successful swap releases the
