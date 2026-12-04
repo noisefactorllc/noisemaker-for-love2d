@@ -2,7 +2,7 @@
   "version": 1,
   "cases": {
     "boundary-filter_fibers__alpha_max": {
-      "authority": "fbe0ff3f41dc78cb8956fb2003f870f50a083fa9",
+      "authority": "4478591dde9b44953235f66ec5c72c70ff071923",
       "protocol": {
         "width": 257,
         "height": 129,
@@ -28,11 +28,17 @@
           "candidateSha256": "b40c38439ccce8e630670b073b786f8300850df48e21f4d9ee5dd19c21fd3a8a",
           "platform": "Linux, NVIDIA GPU (OpenGL), Firefox 153.0 WebGL2 reference, L\u00d6VE 11.5 candidate",
           "review": "2026-12-03: Firefox 153.0 WebGL2 reference and L\u00d6VE 11.5 candidate on a Linux NVIDIA GPU (OpenGL), side by side at native size and at four times: they look the same. 15,388 of 132,612 channels differ by at most 3 (28 by 3, 1,161 by 2); no alpha channel differs."
+        },
+        {
+          "referenceSha256": "9e7605330c02500b2cc8da89c39efb438741bdf8346c646d2c908f6d4933adda",
+          "candidateSha256": "b40c38439ccce8e630670b073b786f8300850df48e21f4d9ee5dd19c21fd3a8a",
+          "platform": "Linux, NVIDIA GPU (OpenGL), Firefox 153.0 WebGL2 reference, L\u00d6VE 11.5 candidate",
+          "review": "2026-12-04: the pair was minted at authority 4478591 on the same Linux NVIDIA GPU platform as the reviewed pair. It graded max 3, ssim 0.9999775. Side by side at native size the reference and candidate captures look the same, with matching speck density, color and placement and no visible structural difference. The candidate bytes equal the reviewed pair's candidate bytes."
         }
       ]
     },
     "upstream-filter_fibers": {
-      "authority": "fbe0ff3f41dc78cb8956fb2003f870f50a083fa9",
+      "authority": "4478591dde9b44953235f66ec5c72c70ff071923",
       "protocol": {
         "width": 64,
         "height": 64,
