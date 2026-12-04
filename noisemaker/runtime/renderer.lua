@@ -218,6 +218,18 @@ function Renderer:_retireFullscreenMeshes()
  for _,resource in ipairs(self.owned) do if not retired[resource] then kept[#kept+1]=resource end end
  self.owned=kept
 end
+-- Upstream pipeline.pruneUnreferencedPrograms: release compiled programs no pass
+-- of the swapped-in graph renders with. The swapped-in candidate compiles its own
+-- programs, so once the swap takes every swapped-out program is unreferenced.
+-- Helper shaders that are not pass programs stay with the renderer's other
+-- owned state until release.
+function Renderer:pruneUnreferencedPrograms()
+ for _,info in pairs(self.programs) do
+  for i=#self.owned,1,-1 do if self.owned[i]==info.shader then table.remove(self.owned,i);break end end
+  pcall(info.shader.release,info.shader)
+ end
+ self.programs={}
+end
 function Renderer:_resolved(pass,time,globals,external)
  local uniforms=copy(pass.uniforms)
  local automation=package.loaded['noisemaker.runtime.automation']
@@ -418,11 +430,15 @@ function Renderer:setParameter(stepIndex,name,value)
    local safe,retireErrors=retirementSafe(self.resources,nextResources.reused,bound)
    if not safe then resourceLib.abort(nextResources);candidate:release();error(retireErrors[1],0) end
    dispose(candidate.resources.owned);candidate.resources=nextResources
-   local retiring={}
-   for _,resource in ipairs(self.resources.owned) do if not nextResources.reused[resource] then retiring[#retiring+1]=resource end end
-   self.resources.owned=retiring
    candidate.frameIndex=self.frameIndex;candidate.lastTime=self.lastTime;candidate.hasTimeReference=self.hasTimeReference
    candidate.inputManager:release();candidate.inputManager=self.inputManager;self.inputManager=nil
+   -- Upstream swapGraph, success path: the swap took, so release the swapped-out
+   -- programs no pass of the swapped-in graph renders with, then reclaim the
+   -- swapped-out textures and surfaces the swapped-in graph does not hold. Every
+   -- refusal above returns before this point, so a refused swap destroys nothing
+   -- and the accepted renderer keeps its handles, sizes and contents.
+   self:pruneUnreferencedPrograms()
+   resourceLib.pruneReplacedResources(self.resources,nextResources)
    self:release()
    for key in pairs(self) do self[key]=nil end
    for key,entry in pairs(candidate) do self[key]=entry end

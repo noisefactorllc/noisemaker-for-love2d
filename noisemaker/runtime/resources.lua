@@ -206,6 +206,36 @@ function M.release(previous,next)
   for i=#previous.owned,1,-1 do local texture=previous.owned[i];if not keep[texture] then pcall(texture.release,texture) end end
 end
 
+-- Upstream pipeline.collectGraphTextureIds: the texture records the current graph
+-- layout owns, graph texture records and the read/write records of every declared
+-- surface. Pooling members alias one record, so an alias target needs no separate
+-- collection.
+function M.graphRecords(resources)
+  local records={}
+  if not resources then return records end
+  for _,texture in pairs(resources.textures) do records[texture]=true end
+  for _,surface in pairs(resources.surfaces) do records[surface.read]=true;records[surface.write]=true end
+  return records
+end
+
+-- Upstream pipeline.pruneReplacedResources: reclaim the swapped-out graph's
+-- textures and surfaces that the swapped-in graph does not hold. Called after
+-- every allocation step of a successful swap, so a refused swap destroys
+-- nothing. A record the swapped-in layout still holds (a reused pooled alias)
+-- keeps its storage and hands over to the swapped-in resources exclusively;
+-- upstream's stale dynamic-surface entry prune needs no counterpart, because
+-- the swapped-in resources build their surface map from the swapped-in graph
+-- alone.
+function M.pruneReplacedResources(previous,next)
+  if not previous or not next then return end
+  local held=M.graphRecords(next)
+  for i=#previous.owned,1,-1 do
+    local texture=previous.owned[i]
+    table.remove(previous.owned,i)
+    if not held[texture] then pcall(texture.release,texture) end
+  end
+end
+
 function M.abort(candidate)
   if not candidate then return end
   for i=#candidate.owned,1,-1 do

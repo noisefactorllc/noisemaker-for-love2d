@@ -41,6 +41,51 @@ invalid_shader_source
   assert(not accepted and rejected[1].stage=='parameter')
   assert(mixed.hooks==oldHooks and mixed.graph.passes[2].uniforms.density==oldDensity and mixed.uploads.node_1_overlayTex.texture==oldUpload,'Rejected hook update changed active state')
   assert(mixed:render{});mixed:release()
+  -- Upstream swapGraph reclamation at the define rebuild: a refused swap hands
+  -- the accepted resources back untouched, and a successful swap releases the
+  -- swapped-out programs plus the swapped-out textures the swapped-in graph
+  -- does not hold, so the resource count stays bounded.
+  assert(nm.registerEffect{name='Lifecycle variant',namespace='user',func='lifecycleVariant',globals={mode={type='int',default=0,uniform='mode',define='MODE',min=0,max=2}},passes={{program='main',inputs={},outputs={color='buf'}},{program='copy',inputs={src='buf'},outputs={color='outputTex'}}},textures={buf={width={param='mode',multiply=8},height=8,format='rgba16f'}},shaders={main={glsl=[[#version 300 es
+precision highp float;
+out vec4 fragColor;
+void main(){
+#if MODE == 0
+fragColor=vec4(1,0,0,1);
+#elif MODE == 1
+fragColor=vec4(0,0,1,1);
+#else
+invalid_shader_source
+#endif
+}
+]]},copy={glsl=[[#version 300 es
+precision highp float;
+in vec2 v_texCoord;uniform sampler2D src;out vec4 fragColor;void main(){fragColor=texture(src,v_texCoord);}
+]]}}})
+  local lifecycleGraph=assert(nm.compile('search user\nlifecycleVariant().write(o0)\nrender(o0)'))
+  local executor=require('noisemaker.runtime.executor')
+  local stats={}
+  love.graphics.getStats(stats)
+  local baseline=stats.canvases
+  local lifecycle=assert(nm.newRenderer(lifecycleGraph,{width=8,height=8}))
+  love.graphics.getStats(stats)
+  local held=stats.canvases
+  local bufId=lifecycle.graph.passes[1].outputs.color
+  local acceptedBuf=lifecycle.resources.textures[bufId]
+  local acceptedShader=lifecycle.programs[executor.programKey(lifecycle.graph.passes[1])].shader
+  local changed,swapDiags=lifecycle:setParameter(0,'mode',2)
+  assert(not changed and swapDiags[1].stage=='shader')
+  love.graphics.getStats(stats)
+  assert(stats.canvases==held,'A refused swap must keep the accepted resources')
+  assert(lifecycle.resources.textures[bufId]==acceptedBuf,'A refused swap must hand the accepted textures back')
+  assert(lifecycle.programs[executor.programKey(lifecycle.graph.passes[1])].shader==acceptedShader,'A refused swap must keep the accepted programs')
+  assert(lifecycle:setParameter(0,'mode',1))
+  love.graphics.getStats(stats)
+  assert(stats.canvases==held,'A successful swap must reclaim the swapped-out resources')
+  assert(lifecycle.resources.textures[bufId]==acceptedBuf,'A texture the swapped-in graph also owns keeps its storage')
+  assert(lifecycle:render{})
+  lifecycle:release()
+  love.graphics.getStats(stats)
+  assert(stats.canvases==baseline,'Release must reclaim the swapped-in resources')
   -- Upstream delivers compiled pass uniforms to the initial asyncInit: the
   -- overlay's own DSL arguments reach the one-shot overlay, which traces
   -- differently from the globals defaults.

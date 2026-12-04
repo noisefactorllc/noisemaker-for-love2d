@@ -17,7 +17,7 @@ if [ -n "${NM_CHANGED_FILES:-}" ]; then
       parity/reference.json|parity/near-policy.json|parity/corpus.json|\
       noisemaker/catalog/*|noisemaker/shaders/source/*|scripts/test|\
       tools/check-frontend.mjs) ;;
-      noisemaker/runtime/*|tests/runtime/cpu.lua|tests/runtime/pass_clear/*|tests/runtime/pass_viewport/*) runtime=1 ;;
+      noisemaker/runtime/*|tests/runtime/cpu.lua|tests/runtime/parameters/main.lua|tests/runtime/pass_clear/*|tests/runtime/pass_viewport/*) runtime=1 ;;
       *) focused=0 ;;
     esac
   done
