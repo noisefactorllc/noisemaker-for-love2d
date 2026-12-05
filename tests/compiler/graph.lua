@@ -285,3 +285,154 @@ do
     assert(v.plans[1].chain[1].args.scaleX.value == 12)
   end
 end
+
+-- Non-finite numbers, negative zero, JSON-clone let semantics, define suffixes, and JSON encoding.
+do
+  local compiler = require('noisemaker.compiler.init')
+  local values = require('noisemaker.compiler.values')
+  local json = require('noisemaker.json')
+  local function compileStages(source)
+    local ast = compiler.parse(compiler.lex(source))
+    local validated = compiler.validate(ast)
+    local expanded = compiler.expand(validated)
+    return validated, expanded
+  end
+  local function isNegZero(n)
+    return type(n) == 'number' and n == 0 and 1 / n == -math.huge
+  end
+
+  -- Direct non-finite and negative-zero scaleX clamping and S002 formatting
+  for _, case in ipairs({
+    { expr = '1 / 0', expected = 100, got = 'Infinity', clamped = '100', ident = 'Infinity' },
+    { expr = '-1 / 0', expected = 1, got = '-Infinity', clamped = '1', ident = '-Infinity' },
+    { expr = '0 / 0', nan = true, got = 'NaN', clamped = 'NaN', ident = '[Number]' },
+    { expr = '-0', expected = 1, got = '0', clamped = '1', ident = '[Number]' },
+  }) do
+    local v, e = compileStages('search synth\nnoise(scaleX: ' .. case.expr .. ').write(o0)\nrender(o0)')
+    local arg = v.plans[1].chain[1].args.scaleX
+    if case.nan then assert(arg ~= arg, 'expected NaN for ' .. case.expr)
+    else assert(arg == case.expected, 'expected ' .. tostring(case.expected) .. ' for ' .. case.expr .. ', got ' .. tostring(arg)) end
+    assert(#v.diagnostics == 1, 'expected 1 diagnostic for ' .. case.expr)
+    local d = v.diagnostics[1]
+    assert(d.code == 'S002', d.code)
+    local expectedMsg = "Argument out of range for 'scaleX' in noise() (got " .. case.got .. ', clamped to ' .. case.clamped .. ')'
+    assert(d.message == expectedMsg, 'message mismatch for ' .. case.expr .. ': ' .. tostring(d.message))
+    assert(d.identifier == case.ident, 'identifier mismatch for ' .. case.expr .. ': ' .. tostring(d.identifier))
+    assert(json.decode(json.encode(v)))
+    assert(json.decode(json.encode(e)))
+  end
+
+  -- let-bound non-finite and negative-zero values mirror JSON.parse(JSON.stringify(node))
+  for _, expr in ipairs({ '1 / 0', '-1 / 0', '0 / 0' }) do
+    local v = compileStages('search synth\nlet x = ' .. expr .. '\nnoise(scaleX: x).write(o0)\nrender(o0)')
+    local arg = v.plans[1].chain[1].args.scaleX
+    assert(type(arg) == 'table' and arg._varRef == 'x' and arg.value == 1, 'let ' .. expr .. ' scaleX')
+    assert(#v.diagnostics == 1)
+    assert(v.diagnostics[1].message == "Argument out of range for 'scaleX' in noise() (got null, clamped to 1)", v.diagnostics[1].message)
+    assert(v.diagnostics[1].identifier == '[Number]', tostring(v.diagnostics[1].identifier))
+  end
+  do
+    local v = compileStages('search synth\nlet x = -0\nnoise(scaleX: x).write(o0)\nrender(o0)')
+    local arg = v.plans[1].chain[1].args.scaleX
+    assert(type(arg) == 'table' and arg._varRef == 'x' and arg.value == 1)
+    assert(#v.diagnostics == 1)
+    assert(v.diagnostics[1].message == "Argument out of range for 'scaleX' in noise() (got 0, clamped to 1)", v.diagnostics[1].message)
+    assert(v.diagnostics[1].identifier == '[Number]', tostring(v.diagnostics[1].identifier))
+  end
+
+  -- let-bound null against zero/negative min preserves null with zero diagnostics
+  do
+    local v = compileStages('search synth\nlet x = 1 / 0\nnoise(speed: x).write(o0)\nrender(o0)')
+    local arg = v.plans[1].chain[1].args.speed
+    assert(type(arg) == 'table' and arg._varRef == 'x' and arg.value == values.NULL, 'let 1/0 speed')
+    assert(#v.diagnostics == 0, 'unexpected diagnostics for speed: ' .. tostring(v.diagnostics[1] and v.diagnostics[1].message))
+  end
+  do
+    local v = compileStages('search synth, filter\nlet x = 1 / 0\nnoise().adjust(brightness: x).write(o0)\nrender(o0)')
+    local arg = v.plans[1].chain[2].args.brightness
+    assert(type(arg) == 'table' and arg._varRef == 'x' and arg.value == values.NULL, 'let 1/0 brightness')
+    assert(#v.diagnostics == 0, 'unexpected diagnostics for brightness')
+  end
+
+  -- Direct and let-bound compile-time define suffixes and negative-zero preservation/normalization
+  for _, case in ipairs({
+    { expr = '1 / 0', suffix = '__LOOP_OFFSET_Infinity__NOISE_TYPE_10', diags = 0 },
+    { expr = '-1 / 0', suffix = '__LOOP_OFFSET_-Infinity__NOISE_TYPE_10', diags = 0 },
+    { expr = '0 / 0', suffix = '__LOOP_OFFSET_NaN__NOISE_TYPE_10', diags = 1 },
+    { expr = '-0', suffix = '__LOOP_OFFSET_0__NOISE_TYPE_10', diags = 0, negZero = true },
+    { expr = '100000000000000000000', suffix = '__LOOP_OFFSET_100000000000000000000__NOISE_TYPE_10', diags = 0 },
+    { expr = '1000000000000000000000', suffix = '__LOOP_OFFSET_1e+21__NOISE_TYPE_10', diags = 0 },
+    { expr = '0.0000001', suffix = '__LOOP_OFFSET_1e-7__NOISE_TYPE_10', diags = 0 },
+    { expr = '0.000001', suffix = '__LOOP_OFFSET_0.000001__NOISE_TYPE_10', diags = 0 },
+  }) do
+    local v, e = compileStages('search synth\nnoise(loopOffset: ' .. case.expr .. ').write(o0)\nrender(o0)')
+    assert(#v.diagnostics == case.diags, 'diag count for loopOffset ' .. case.expr)
+    assert(e.passes[1].program == 'node_0_noise' .. case.suffix, 'program mismatch for ' .. case.expr .. ': ' .. tostring(e.passes[1].program))
+    if case.negZero then
+      assert(isNegZero(v.plans[1].chain[1].args.loopOffset), 'direct -0 loopOffset should retain -0 in plan')
+    end
+    local encoded = json.encode(e)
+    assert(json.decode(encoded))
+    if case.negZero then
+      assert(json.encode(e.passes[1].uniforms):find('"loopOffset":0', 1, true) and not json.encode(e.passes[1].uniforms):find('"loopOffset":-0', 1, true), 'json.encode must format -0 as 0')
+    end
+  end
+  do
+    local v, e = compileStages('search synth\nlet x = 1 / 0\nnoise(loopOffset: x).write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 0)
+    assert(v.plans[1].chain[1].args.loopOffset.value == values.NULL)
+    assert(e.passes[1].program == 'node_0_noise__NOISE_TYPE_10', tostring(e.passes[1].program))
+    assert(json.decode(json.encode(e)))
+  end
+  do
+    local v, e = compileStages('search synth\nlet x = -0\nnoise(loopOffset: x).write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 0)
+    local val = v.plans[1].chain[1].args.loopOffset.value
+    assert(val == 0 and not isNegZero(val), 'let -0 should normalize to +0')
+    assert(e.passes[1].program == 'node_0_noise__LOOP_OFFSET_0__NOISE_TYPE_10', tostring(e.passes[1].program))
+  end
+
+  -- Color, automation, and condition diagnostics/evaluation for non-finite and let-null values
+  do
+    local v = compileStages('search synth\nlet x = 1 / 0\nsolid(color: x).write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 1 and v.diagnostics[1].identifier == '[Number]', tostring(v.diagnostics[1] and v.diagnostics[1].identifier))
+  end
+  do
+    local v = compileStages('search synth\nlet x = 1 / 0\nnoise(scaleX: osc(min: x)).write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 1 and v.diagnostics[1].identifier == '[Number]' and v.diagnostics[1].message == "osc() min must resolve to a finite number: '[Number]'", tostring(v.diagnostics[1] and v.diagnostics[1].message))
+  end
+  do
+    local v = compileStages('search synth\nnoise(scaleX: osc(min: 1 / 0)).write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 1 and v.diagnostics[1].identifier == 'Infinity' and v.diagnostics[1].message == "osc() min must resolve to a finite number: 'Infinity'", tostring(v.diagnostics[1] and v.diagnostics[1].message))
+  end
+  do
+    local v = compileStages('search synth\nnoise(scaleX: audio(band: 1 / 0)).write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 1 and v.diagnostics[1].identifier == 'Infinity' and v.diagnostics[1].message == 'audio() band must resolve to an integer from 0 to 4 (got Infinity)', tostring(v.diagnostics[1] and v.diagnostics[1].message))
+    assert(v.plans[1].chain[1].args.scaleX.band == values.UNDEFINED, 'invalid audio() band must stay present as undefined')
+  end
+  do
+    local v = compileStages('search synth\nlet x = 1 / 0\nnoise(scaleX: audio(band: x)).write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 1 and v.diagnostics[1].identifier == '[Number]' and v.diagnostics[1].message == "audio() band must resolve to an integer from 0 to 4 (got null): '[Number]'", tostring(v.diagnostics[1] and v.diagnostics[1].message))
+    assert(v.plans[1].chain[1].args.scaleX.band == values.UNDEFINED, 'invalid let-bound audio() band must stay present as undefined')
+  end
+  do
+    local v = compileStages('search synth\nnoise(scaleX: audio(band: low, channel: 1 / 0)).write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 1 and v.diagnostics[1].identifier == 'Infinity' and v.diagnostics[1].message == 'audio() channel must be a positive integer from 1 to 32 (got Infinity)', tostring(v.diagnostics[1] and v.diagnostics[1].message))
+  end
+  do
+    local v = compileStages('search synth\nlet x = 1 / 0\nnoise(scaleX: audio(band: low, channel: x)).write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 1 and v.diagnostics[1].identifier == '[Number]' and v.diagnostics[1].message == "audio() channel must be a positive integer from 1 to 32 (got Number): '[Number]'", tostring(v.diagnostics[1] and v.diagnostics[1].message))
+  end
+  do
+    local v1 = compiler.validate(compiler.parse(compiler.lex('search synth\nif (0 / 0) { noise().write(o0) }\nrender(o0)')))
+    local v2 = compiler.validate(compiler.parse(compiler.lex('search synth\nlet x = 1 / 0\nif (x) { noise().write(o0) }\nrender(o0)')))
+    assert(v1.plans[1].cond == false and v2.plans[1].cond == false, 'non-finite if condition must clone to null/false')
+  end
+  do
+    local negMul = compileStages('search synth\nnoise(loopOffset: 0 * -1).write(o0)\nrender(o0)')
+    local dblNeg = compileStages('search synth\nnoise(loopOffset: -(-0)).write(o0)\nrender(o0)')
+    assert(isNegZero(negMul.plans[1].chain[1].args.loopOffset), '0 * -1 should retain -0 in plan')
+    assert(not isNegZero(dblNeg.plans[1].chain[1].args.loopOffset), '-(-0) should normalize to +0 in plan')
+  end
+  assert(json.encode({ a = 1 / 0, b = -1 / 0, c = 0 / 0, d = tonumber('-0') }) == '{"a":null,"b":null,"c":null,"d":0}')
+end

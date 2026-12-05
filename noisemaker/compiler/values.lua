@@ -58,6 +58,66 @@ function M.truthy(value)
   if value == '' then return false end
   return true
 end
+local function incDigits(digits, exp)
+  local bytes = {}
+  for i = 1, #digits do bytes[i] = digits:byte(i) - 48 end
+  local carry = 1
+  for i = #bytes, 1, -1 do
+    local sum = bytes[i] + carry
+    if sum >= 10 then bytes[i] = sum - 10; carry = 1
+    else bytes[i] = sum; carry = 0; break end
+  end
+  if carry == 1 then return '1', exp + 1 end
+  for i = 1, #bytes do bytes[i] = string.char(bytes[i] + 48) end
+  return table.concat(bytes):gsub('0+$', ''), exp
+end
+-- ECMA-262 Number::toString(x, 10): JS tokens for non-finite values, -0 -> "0",
+-- shortest round-trip decimal digits, and fixed/exponential thresholds matching String(n).
+function M.formatJSNumber(n)
+  if n ~= n then return 'NaN' end
+  if n == 0 then return '0' end
+  if n < 0 then return '-' .. M.formatJSNumber(-n) end
+  if n == math.huge then return 'Infinity' end
+  if n == math.floor(n) and n < 9007199254740992 then return string.format('%.0f', n) end
+  local digits, exp
+  for p = 1, 17 do
+    local formatted = string.format('%.' .. (p - 1) .. 'e', n)
+    local mantissa, exponent = formatted:match('^([0-9%.]+)e([+-]?%d+)$')
+    local parsed = tonumber(formatted)
+    if parsed == n then
+      digits = mantissa:gsub('%.', ''):gsub('0+$', '')
+      exp = tonumber(exponent)
+      break
+    elseif parsed < n then
+      local upDigits, upExp = incDigits(mantissa:gsub('%.', ''), tonumber(exponent))
+      local upStr = (#upDigits == 1 and upDigits or (upDigits:sub(1, 1) .. '.' .. upDigits:sub(2)))
+        .. 'e' .. (upExp >= 0 and '+' or '') .. tostring(upExp)
+      if tonumber(upStr) == n then
+        digits, exp = upDigits, upExp
+        break
+      end
+    end
+  end
+  local k = #digits
+  local npos = exp + 1
+  if k <= npos and npos <= 21 then
+    return digits .. string.rep('0', npos - k)
+  elseif 0 < npos and npos <= 21 then
+    return digits:sub(1, npos) .. '.' .. digits:sub(npos + 1)
+  elseif -6 < npos and npos <= 0 then
+    return '0.' .. string.rep('0', -npos) .. digits
+  elseif k == 1 then
+    return digits .. 'e' .. (exp >= 0 and '+' or '') .. tostring(exp)
+  else
+    return digits:sub(1, 1) .. '.' .. digits:sub(2) .. 'e' .. (exp >= 0 and '+' or '') .. tostring(exp)
+  end
+end
+function M.toJSString(value)
+  if value == nil or value == M.UNDEFINED then return 'undefined' end
+  if value == M.NULL then return 'null' end
+  if type(value) == 'number' then return M.formatJSNumber(value) end
+  return tostring(value)
+end
 function M.utf16(source)
   local units, starts, ends = {}, {}, {}
   local byte = 1
