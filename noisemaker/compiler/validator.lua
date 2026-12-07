@@ -12,7 +12,7 @@ local messages = {
   S010 = 'Duplicate element id', S011 = 'Duplicate element id in let', S016 = 'Invalid integer parameter value'
 }
 -- Hard removal date that upstream paramAliases.js states for all parameter aliases.
-local ALIAS_EOL_DATE = '2027-06-01'
+local ALIAS_EOL_DATE = '2028-06-01'
 local stateValues = {time=true, frame=true, mouse=true, resolution=true, seed=true, a=true,
   u1=true,u2=true,u3=true,u4=true,s1=true,s2=true,b1=true,b2=true,a1=true,a2=true,deltaTime=true}
 local stateSurfaces = {time=true,frame=true,mouse=true,resolution=true,seed=true,a=true}
