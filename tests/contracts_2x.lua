@@ -314,6 +314,42 @@ do
   assert(inlineFlow and inlineFlow.inputs.heightTex == 'node_0_out' and inlineFlow.uniforms.fieldActive == 1, 'inline-bound emitter heightTex forwards to flow')
   registry.unregisterEffect('emitV2')
   registry.unregisterEffect('user.emitV2')
+
+  -- 10. 2.x emitter stateSize preserved across downstream particle behaviors vs shaders 1 legacy overwrite
+  local st2 = assert(compiler.compile(table.concat({
+    'search synth, points, render',
+    'solid().pointsEmit(stateSize: x64).attractor().pointsRender().pointsEmit().life().pointsBillboardRender().write(o0)',
+    'render(o0)',
+  }, '\n')))
+  local emitNodes = {}
+  local seenEmit = {}
+  for _, p in ipairs(st2.passes) do
+    if p.effectFunc == 'pointsEmit' and not seenEmit[p.nodeId] then
+      seenEmit[p.nodeId] = true
+      emitNodes[#emitNodes + 1] = p.nodeId
+      assert(not p.inheritsStateSize, 'emitter must not set inheritsStateSize')
+    end
+  end
+  assert(#emitNodes == 2, 'expected 2 emitters')
+  local firstAttr, secondLife, secondBb
+  for _, p in ipairs(st2.passes) do
+    if p.effectFunc == 'attractor' and not firstAttr then firstAttr = p end
+    if p.effectFunc == 'life' and not secondLife then secondLife = p end
+    if p.effectFunc == 'pointsBillboardRender' and not secondBb then secondBb = p end
+  end
+  assert(firstAttr and firstAttr.inheritsStateSize == true and firstAttr.uniforms.stateSize == 64 and firstAttr.uniforms['stateSize_' .. emitNodes[1]] == 64, '2.x attractor preserves emitter stateSize x64')
+  assert(secondLife and secondLife.inheritsStateSize == true and secondLife.uniforms.stateSize == 256 and secondLife.uniforms['stateSize_' .. emitNodes[2]] == 256, '2.x second emitter resets own stateSize to 256')
+  assert(secondBb and secondBb.inheritsStateSize == true and secondBb.uniforms.stateSize == 256 and secondBb.uniforms['stateSize_' .. emitNodes[2]] == 256, '2.x billboard renderer preserves second emitter stateSize 256')
+
+  local st1 = assert(compiler.compile(table.concat({
+    'search synth, points, render',
+    'shaders 1',
+    'solid().pointsEmit(stateSize: x64).life().pointsRender().write(o0)',
+    'render(o0)',
+  }, '\n')))
+  local legLife
+  for _, p in ipairs(st1.passes) do if p.effectFunc == 'life' and not legLife then legLife = p end end
+  assert(legLife and not legLife.inheritsStateSize and legLife.uniforms.stateSize == 256, 'shaders 1 preserves 1.x downstream stateSize overwrite')
 end
 
 -- Clean up temporary user effects registered by this test

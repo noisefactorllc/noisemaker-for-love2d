@@ -511,9 +511,13 @@ function M.expand(compilation, options)
                   local original = dim[field]
                   local scope = particle or chainId
                   local isPrivateTex = not global or isPrivateGlobal(texName)
+                  local inheritsEmitterStateSize = (
+                    field == 'param' and original == 'stateSize' and particleId ~= nil and not createParticles and
+                    (legacy1x and (not global) or (not legacy1x))
+                  )
                   local scoped
                   if original == 'volumeSize' then scoped = stepVolumeSizeParam
-                  elseif field == 'param' and original == 'stateSize' and particleId and not global then scoped = original .. '_' .. particleId
+                  elseif inheritsEmitterStateSize then scoped = original .. '_' .. particleId
                   elseif stateKey and isPrivateTex and not (field == 'param' and dim.inherit) then
                     scoped = original .. '_' .. stateKey
                   else
@@ -522,7 +526,7 @@ function M.expand(compilation, options)
                     else scoped = claimSizeParam(scopedParam, isPrivateTex) end
                   end
                   dim[field] = scoped
-                  if not (field == 'param' and dim.inherit) then scopedParams[original] = scoped end
+                  if not (field == 'param' and dim.inherit) and (legacy1x or not inheritsEmitterStateSize) then scopedParams[original] = scoped end
                 end
               end
             end
@@ -565,10 +569,12 @@ function M.expand(compilation, options)
               effect.globals and effect.globals[paramName] and effect.globals[paramName].type == 'surface' and
               not isExplicitSurfaceArg(paramName)
           end
+          local inheritsUpstreamStateSize = (not legacy1x) and particleId ~= nil and (not createParticles) and pipelineUniforms.stateSize ~= nil
           for _, argName in ipairs(ordered(effect.globals)) do
             local def=effect.globals[argName]
             local resetOwnVolumeSize = def.uniform == 'volumeSize' and ownsVolumeSize
-            if def.uniform and def.default ~= nil and (resetOwnVolumeSize or pipelineUniforms[def.uniform] == nil) then
+            local resetOwnStateSize = (not legacy1x) and def.uniform == 'stateSize' and createParticles
+            if def.uniform and def.default ~= nil and (resetOwnVolumeSize or resetOwnStateSize or pipelineUniforms[def.uniform] == nil) then
               pipelineUniforms[def.uniform] = def.type == 'member' and enumValue(def.default) or clone(def.default)
             end
             if def.type == 'surface' and def.colorModeUniform then
@@ -604,7 +610,7 @@ function M.expand(compilation, options)
             if argName~='_id' and not textureArg(arg) then
               local globalDef=effect.globals and effect.globals[argName]
               local uniform=globalDef and globalDef.uniform or argName
-              if not colorControlled[uniform] and not (uniform=='volumeSize' and inheritsUpstreamVolumeSize) then
+              if not colorControlled[uniform] and not (uniform=='volumeSize' and inheritsUpstreamVolumeSize) and not (uniform=='stateSize' and inheritsUpstreamStateSize) then
                 pipelineUniforms[uniform]=clone(argumentValue(arg))
               end
             end
@@ -637,6 +643,7 @@ function M.expand(compilation, options)
               if passDef[field] ~= nil then pass[field]=clone(passDef[field]) else pass[field]=UNDEFINED end
             end
             if current.input3d and pipelineUniforms.volumeSize ~= nil and not ownsVolumeSize then pass.inheritsVolumeSize=true end
+            if inheritsUpstreamStateSize then pass.inheritsStateSize=true end
             pass.uniforms=clone(pipelineUniforms)
             for k, v in pairs(stepColorModeUniforms) do pass.uniforms[k] = v end
             if effect.globals then
@@ -663,7 +670,7 @@ function M.expand(compilation, options)
                 local uniform=globalDef and globalDef.uniform or argName
                 local controlled=false
                 for _, def in pairs(effect.globals or {}) do if def.colorModeUniform==uniform then controlled=true end end
-                if not controlled and not (uniform=='volumeSize' and inheritsUpstreamVolumeSize) then
+                if not controlled and not (uniform=='volumeSize' and inheritsUpstreamVolumeSize) and not (uniform=='stateSize' and inheritsUpstreamStateSize) then
                   local value=clone(argumentValue(arg))
                   pass.uniforms[uniform]=value; pipelineUniforms[uniform]=value
                 end
