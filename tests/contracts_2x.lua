@@ -353,6 +353,16 @@ do
 end
 
 -- Clean up temporary user effects registered by this test
+do
+  local rendererMod = require('noisemaker.runtime.renderer')
+  local exact, chainless, stepless = rendererMod.inputKeys('id_photo@synth/media_imageTex')
+  assert(exact == 'id_photo@synth/media_imageTex' and chainless == 'id_photo@synth/media_imageTex' and stepless == 'imageTex',
+    'element-keyed external texture falls back to documented binding name')
+  local ex2, ch2, st2 = rendererMod.inputKeys('global_feedback_id_a@filter/feedback')
+  assert(ex2 == 'global_feedback_id_a@filter/feedback' and ch2 == 'global_feedback' and st2 == 'global_feedback',
+    'element-keyed chainless strips _id_ scope suffix')
+end
+
 for _, name in ipairs({'privA', 'privB', 'coopOwner', 'coopReader', 'inlineStarter'}) do
   registry.unregisterEffect(name)
   registry.unregisterEffect('user.' .. name)

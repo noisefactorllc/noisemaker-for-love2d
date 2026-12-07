@@ -13,7 +13,7 @@ local function keys(t) return graphlib.keys(t) end
 local function actual(x) return x~=nil and x~=values.NULL and x~=values.UNDEFINED end
 local function copy(t) local out={};for _,k in ipairs(keys(t or {})) do if k~='__nm_order' then out[k]=t[k] end end;return out end
 local function global(id) return type(id)=='string' and id:match('^global_(.+)$') end
-local function stateSurface(name) return name=='xyz' or name=='vel' or name=='rgba' or name=='trail' or name:match('_xyz$') or name:match('_vel$') or name:match('_rgba$') or name:match('_trail$') or name:find('state',1,true) or name:find('State',1,true) or name:match('^xyz_node_%d+$') or name:match('^vel_node_%d+$') or name:match('^rgba_node_%d+$') or name:match('^points_trail_node_%d+$') end
+local function stateSurface(name) return name=='xyz' or name=='vel' or name=='rgba' or name=='trail' or name:match('_xyz$') or name:match('_vel$') or name:match('_rgba$') or name:match('_trail$') or name:find('state',1,true) or name:find('State',1,true) or name:match('^xyz_node_%d+$') or name:match('^vel_node_%d+$') or name:match('^rgba_node_%d+$') or name:match('^points_trail_node_%d+$') or name:match('^xyz_id_') or name:match('^vel_id_') or name:match('^rgba_id_') or name:match('^points_trail_id_') end
 local function fail(code,message,fields) local d=fields or {};d.code=code;d.message=message;error(d,0) end
 local function dispose(resources) for i=#resources,1,-1 do pcall(resources[i].release,resources[i]) end end
 local function own(list,item) list[#list+1]=item;return item end
@@ -124,11 +124,17 @@ function M.new(graph,options,hookOverrides)
  return self
 end
 function Renderer:_alive() if self.released then return nil,{{stage='lifecycle',code='ERR_RELEASED',message='Renderer has been released'}} end;return true end
--- A compiled external texture is step-scoped (imageTex_step_<N>). A host binding of that exact id
--- wins; otherwise the documented binding name (imageTex) reaches every step that samples it.
+-- A compiled external texture is step-scoped (imageTex_step_<N>) or element-keyed
+-- (id_<key>@<op>_imageTex). A host binding of that exact id wins; otherwise the
+-- documented binding name (imageTex) reaches every step that samples it.
 local function inputKeys(id)
- local chainless=id:gsub('_chain_%d+$','')
- return id,chainless,(chainless:gsub('_step_%d+$',''))
+ local chainless=id:gsub('_chain_%d+$',''):gsub('_id_%a[%w_]*@[%w_./]+$','')
+ local stepless=chainless:gsub('_step_%d+$','')
+ if stepless==chainless then
+  local keyed=chainless:match('^id_%a[%w_]*@[%w_./]+_(%a%w*)$')
+  if keyed then stepless=keyed end
+ end
+ return id,chainless,stepless
 end
 local function bindsInput(id,binding)
  local exact,chainless,stepless=inputKeys(id)
@@ -585,4 +591,5 @@ function Renderer:_makeHooks(w,h,uploads,overrides)
   upload=function(id,data,width,height,format) self:_upload(id,data,width,height,format,true,uploads) end})
  hooks:initialize();return hooks
 end
+M.inputKeys=inputKeys
 return M
