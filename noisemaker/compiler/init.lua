@@ -40,6 +40,9 @@ function M.compile(source,options)
     allocations=resources.allocateResources(expansion.passes),
     textures=normalize.extractTextureSpecs(expansion.passes,options,expansion.textureSpecs),
     renderSurface=expansion.renderSurface,mediaSteps=expansion.mediaSteps}
+  if validated.shaders ~= nil then
+    graph.shaders = type(validated.shaders) == 'table' and validated.shaders.value or validated.shaders
+  end
   return graph,validated.diagnostics
 end
 

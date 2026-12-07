@@ -14,19 +14,76 @@ local function hasCode(diags, code, severity)
   return false
 end
 
--- 1. Bit-exact uint32 hash library
-assert(uintMath.hash_u32(0) == 129708002)
-assert(uintMath.hash_u32(1) == 2831084092)
-assert(uintMath.hash_u32(42) == 1223963391)
-assert(uintMath.hash_u32(4294967295) == 3861530882)
-assert(uintMath.hash_to_unorm(129708002) == 0.030199944972991943)
-assert(uintMath.hash_uvec2(0, 0) == 817759070)
-assert(uintMath.hash_uvec2(1, 2) == 2112726488)
-assert(uintMath.hash_uvec3(1, 2, 3) == uintMath.hash_u32(bit.bxor(1, uintMath.hash_u32(bit.bxor(2, uintMath.hash_u32(3))))))
-local px, py, pz = uintMath.pcg3d(1, 2, 3)
-assert(type(px) == 'number' and px >= 0 and py >= 0 and pz >= 0)
-assert(uintMath.rand_u32(7, 11) == uintMath.hash_uvec2(7, 11))
-assert(uintMath.cell_hash2(-3, 5, 42) == uintMath.hash_uvec3(-3, 5, 42))
+-- 1. Bit-exact uint32 hash library (verified against full hash-bitexact.json vectors)
+do
+  local json = require('noisemaker.json')
+  local function readFixture(relPath)
+    if love and love.filesystem and love.filesystem.read then
+      local data = love.filesystem.read(relPath)
+      if data then return data end
+    end
+    local src = debug.getinfo(1, 'S').source or ''
+    local dir = src:match('^@(.+)[/\\][^/\\]+$')
+    local candidates = { relPath }
+    if dir then candidates[#candidates + 1] = dir .. '/../' .. relPath end
+    for _, path in ipairs(candidates) do
+      local f = io.open(path, 'rb')
+      if f then
+        local content = f:read('*a')
+        f:close()
+        return content
+      end
+    end
+    error('Unable to read fixture: ' .. relPath)
+  end
+  local fixture = json.decode(readFixture('tests/fixtures/hash-bitexact.json'))
+  for _, v in ipairs(fixture.hash_u32) do
+    assert(uintMath.hash_u32(v.input) == v.output, 'hash_u32 mismatch for ' .. tostring(v.input))
+    assert(uintMath.hash_to_unorm(v.output) == v.unorm, 'hash_to_unorm mismatch for ' .. tostring(v.input))
+  end
+  for _, v in ipairs(fixture.hash_uvec2) do
+    assert(uintMath.hash_uvec2(v.input[1], v.input[2]) == v.output, 'hash_uvec2 mismatch')
+  end
+  for _, v in ipairs(fixture.hash_uvec3) do
+    assert(uintMath.hash_uvec3(v.input[1], v.input[2], v.input[3]) == v.output, 'hash_uvec3 mismatch')
+  end
+  for _, v in ipairs(fixture.hash_uvec4) do
+    assert(uintMath.hash_uvec4(v.input[1], v.input[2], v.input[3], v.input[4]) == v.output, 'hash_uvec4 mismatch')
+  end
+  for _, v in ipairs(fixture.pcg3d) do
+    local x, y, z = uintMath.pcg3d(v.input[1], v.input[2], v.input[3])
+    assert(x == v.output[1] and y == v.output[2] and z == v.output[3], 'pcg3d mismatch')
+  end
+  for _, v in ipairs(fixture.cell_hash2) do
+    assert(uintMath.cell_hash2(v.cell[1], v.cell[2], v.seed) == v.output, 'cell_hash2 mismatch')
+  end
+  for _, v in ipairs(fixture.cell_hash3) do
+    assert(uintMath.cell_hash3(v.cell[1], v.cell[2], v.cell[3], v.seed) == v.output, 'cell_hash3 mismatch')
+  end
+  for _, v in ipairs(fixture.lattice_floor2) do
+    local cx, cy = uintMath.lattice_i32(v.coord[1]), uintMath.lattice_i32(v.coord[2])
+    assert(cx == v.cell[1] and cy == v.cell[2], 'lattice_floor2 cell mismatch')
+    assert(uintMath.cell_hash2(cx, cy, v.seed) == v.output, 'lattice_floor2 output mismatch')
+  end
+  for _, v in ipairs(fixture.seed_u32) do
+    assert(uintMath.seed_u32(v.input) == v.output, 'seed_u32 mismatch')
+  end
+  for _, v in ipairs(fixture.rand_u32) do
+    assert(uintMath.rand_u32(v.seed, v.index) == v.output, 'rand_u32 mismatch')
+  end
+  for _, v in ipairs(fixture.rand_f32) do
+    assert(uintMath.rand_f32(v.seed, v.index) == v.output, 'rand_f32 mismatch')
+  end
+  for _, v in ipairs(fixture.lattice_i32) do
+    local cell = uintMath.lattice_i32(v.input)
+    assert(cell == v.output and uintMath.u32(cell) == v.u32_bits, 'lattice_i32 mismatch')
+  end
+  for _, v in ipairs(fixture.lattice_ivec3) do
+    local cx, cy, cz = uintMath.lattice_i32(v.coord[1]), uintMath.lattice_i32(v.coord[2]), uintMath.lattice_i32(v.coord[3])
+    assert(cx == v.cell[1] and cy == v.cell[2] and cz == v.cell[3], 'lattice_ivec3 cell mismatch')
+    assert(uintMath.cell_hash3(cx, cy, cz, v.seed) == v.output, 'lattice_ivec3 output mismatch')
+  end
+end
 
 -- 2. Fail-closed comment-aware GLSL #include expansion + adapter wiring
 do
@@ -112,6 +169,10 @@ do
   assert(not c5.ok and c5.reason == 'out_of_exact_range')
   local c6 = discreteInt.coerce(0 / 0, 1, 8)
   assert(not c6.ok and c6.reason == 'non_finite')
+  local c7 = discreteInt.coerce(3, 0 / 0, math.huge)
+  assert(c7.ok and c7.value == 3 and not c7.clamped, 'non-finite bounds must be ignored')
+  local c8 = discreteInt.coerce(-5, -math.huge, 0 / 0)
+  assert(c8.ok and c8.value == -5 and not c8.clamped, 'non-finite bounds must not clamp')
 
   local vOk = compiler.validate(compiler.parse(compiler.lex('search synth\nnoise(octaves: 2.6).write(o0)\nrender(o0)')))
   assert(vOk.plans[1].chain[1].args.octaves == 3 and #vOk.diagnostics == 0)
@@ -344,15 +405,51 @@ do
   local okValid, validDiags = graphMod.validate(st2)
   assert(okValid, 'graph.validate must admit inheritsStateSize on 2.x particle passes: ' .. tostring(validDiags and validDiags[1] and validDiags[1].message))
 
-  -- F11 uniformSpecs.type == 'int' and automation integer rounding/clamping
-  local automationMod = require('noisemaker.runtime.automation')
+  -- Discrete int uniformSpecs.type == 'int' and compiled-graph shaders pragma routing to renderer._resolved
+  local valuesMod = require('noisemaker.compiler.values')
+  local rendererMod = require('noisemaker.runtime.renderer')
   local ng = assert(compiler.compile('search synth\nnoise(seed: 1).write(o0)\nrender(o0)'))
+  assert(ng.shaders == nil, '2.x compiled graph omits shaders field')
   local seedSpec = ng.passes[1].uniformSpecs and ng.passes[1].uniformSpecs.seed
   assert(seedSpec and seedSpec.type == 'int', '2.x uniformSpecs emits type="int" for int globals')
-  local oscCfg = { type = 'Oscillator', oscType = 2, speed = 1, offset = 0, min = 0, max = 1 }
-  assert(automationMod.resolve(oscCfg, 0.25, { type = 'int', min = -5, max = 5 }) == -2, '2.x int automation rounds -2.5 to -2')
-  assert(automationMod.resolve(oscCfg, 0.75, { type = 'int', min = -5, max = 5 }) == 3, '2.x int automation rounds 2.5 to 3')
-  assert(automationMod.resolve(oscCfg, 0.25, { type = 'int', min = -5, max = 5 }, nil, { legacy1x = true }) == -2.5, 'legacy1x skips non-conditional int automation rounding')
+
+  for _, ver in ipairs({'1', '1.0', '1.0.353'}) do
+    local g1 = assert(compiler.compile('search synth\nshaders ' .. ver .. '\nnoise(speed: osc(type: saw, min: 0, max: 1)).write(o0)\nrender(o0)'))
+    assert(g1.shaders == ver, 'compiled graph must carry shaders pragma ' .. ver)
+    local resolved1 = rendererMod._resolved({ graph = g1 }, g1.passes[1], 0.0625, {}, {})
+    assert(resolved1.speed == -87.5, 'shaders ' .. ver .. ' graph resolves raw non-integer int automation via renderer._resolved (got ' .. tostring(resolved1.speed) .. ')')
+  end
+  local g2 = assert(compiler.compile('search synth\nnoise(speed: osc(type: saw, min: 0, max: 1)).write(o0)\nrender(o0)'))
+  local resolved2 = rendererMod._resolved({ graph = g2 }, g2.passes[1], 0.0625, {}, {})
+  assert(resolved2.speed == -87, '2.x graph rounds int automation -87.5 to -87 via renderer._resolved (got ' .. tostring(resolved2.speed) .. ')')
+  local resolved2Up = rendererMod._resolved({ graph = g2 }, g2.passes[1], 0.5625, {}, {})
+  assert(resolved2Up.speed == 13, '2.x graph rounds int automation 12.5 to 13 via renderer._resolved (got ' .. tostring(resolved2Up.speed) .. ')')
+  local resolvedNull = rendererMod._resolved({ graph = { shaders = valuesMod.NULL } }, g2.passes[1], 0.0625, {}, {})
+  assert(resolvedNull.speed == -87, 'decoded JSON null shaders field must stay on 2.x coercion path')
+
+  -- Out-of-range int automation: 1.x passes through, 2.x errors
+  local oobPass = {
+    id = 'oob',
+    uniforms = { speed = { type = 'Oscillator', oscType = 2, speed = 1, offset = 0, min = 0, max = 1 } },
+    uniformSpecs = { speed = { type = 'int', min = 0, max = 33554432 } },
+  }
+  local legacyOob = rendererMod._resolved({ graph = { shaders = '1' } }, oobPass, 0.75, {}, {})
+  assert(legacyOob.speed == 25165824, 'shaders 1 does not error on out-of-range int automation')
+  local oobOk = pcall(rendererMod._resolved, { graph = {} }, oobPass, 0.75, {}, {})
+  assert(not oobOk, '2.x int automation must reject |value| >= 2^24')
+
+  -- Separate global_ca_state between 2D cellularAutomata and 3D cellularAutomata3d in one chain
+  local caGraph, caDiags = compiler.compile('search synth, synth3d, render\ncellularAutomata().cellularAutomata3d().render3d().write(o0)\nrender(o0)')
+  assert(caGraph and #caDiags == 0, '2D + 3D cellular automata chain must compile cleanly')
+  local ca2dOut, ca3dOut
+  for _, p in ipairs(caGraph.passes) do
+    if p.effectKey == 'synth.cellularAutomata' and p.outputs and p.outputs.fragColor and p.outputs.fragColor:find('global_ca_state', 1, true) then
+      ca2dOut = p.outputs.fragColor
+    elseif p.effectKey == 'synth3d.cellularAutomata3d' and p.outputs and p.outputs.color then
+      ca3dOut = p.outputs.color
+    end
+  end
+  assert(ca2dOut and ca3dOut and ca2dOut ~= ca3dOut, '2D and 3D cellular automata must use distinct state textures: ' .. tostring(ca2dOut) .. ' vs ' .. tostring(ca3dOut))
 
   local st1 = assert(compiler.compile(table.concat({
     'search synth, points, render',

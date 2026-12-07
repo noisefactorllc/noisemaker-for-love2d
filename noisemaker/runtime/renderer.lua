@@ -222,7 +222,9 @@ function Renderer:_resolved(pass,time,globals,external)
  local uniforms=copy(pass.uniforms)
  local automation=package.loaded['noisemaker.runtime.automation']
  if not automation then local ok,module=pcall(require,'noisemaker.runtime.automation');if ok then automation=module end end
- local legacy1x = self.graph and self.graph.shaders ~= nil
+ local shadersTag = self.graph and self.graph.shaders
+ local legacy1x = (type(shadersTag) == 'string' and shadersTag:match('^1') ~= nil)
+  or (type(shadersTag) == 'table' and type(shadersTag.value) == 'string' and shadersTag.value:match('^1') ~= nil)
  local autoCtx = legacy1x and { legacy1x = true } or nil
  for _,name in ipairs(keys(pass.uniforms)) do
   local value=uniforms[name]
@@ -471,6 +473,7 @@ function Renderer:setParameter(stepIndex,name,value)
    if pass.uniforms and pass.uniforms[scoped]~=nil then
     change(pass,scoped,value)
     if name=='volumeSize' and pass.inheritsVolumeSize then change(pass,name,value) end
+    if name=='stateSize' and pass.inheritsStateSize then change(pass,name,value) end
    end
   end
  end
@@ -594,4 +597,5 @@ function Renderer:_makeHooks(w,h,uploads,overrides)
  hooks:initialize();return hooks
 end
 M.inputKeys=inputKeys
+M._resolved=Renderer._resolved
 return M
