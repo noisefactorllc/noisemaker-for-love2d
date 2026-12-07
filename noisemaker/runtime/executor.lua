@@ -129,7 +129,7 @@ local function countTexture(renderer, id, reads, triangles)
   end
   local texture = direct(id)
   if triangles and not texture then
-    local unscoped = id:gsub('_chain_%d+$', '')
+    local unscoped = id:gsub('_chain_%d+$', ''):gsub('_id_%a[%w_]*@[%w_./]+$', '')
     if unscoped ~= id then texture = direct(unscoped) end
     if not texture and name then texture = reads[name] end
   end
@@ -369,4 +369,5 @@ function M.execute(renderer, pass, uniforms, globals, reads, writes)
   if not ok then error(err, 0) end
   return true
 end
+M._countTexture = countTexture
 return M

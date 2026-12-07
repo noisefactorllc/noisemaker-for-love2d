@@ -362,6 +362,16 @@ do
   assert(ex2 == 'global_feedback_id_a@filter/feedback' and ch2 == 'global_feedback' and st2 == 'global_feedback',
     'element-keyed chainless strips _id_ scope suffix')
 
+  local executorMod = require('noisemaker.runtime.executor')
+  local fakeMeshTex = { tag = 'mesh0' }
+  local fakeRenderer = {
+    uploads = { global_mesh0_positions = { texture = fakeMeshTex } },
+    external = {},
+    resources = { textures = {} },
+  }
+  assert(executorMod._countTexture(fakeRenderer, 'global_mesh0_positions_id_hero@render/meshLoader', {}, true) == fakeMeshTex,
+    'countTexture strips _id_ scope suffix to resolve uploaded mesh positions texture')
+
   local effValidator = require('noisemaker.catalog.effect_validator')
   local v2Errs = effValidator.validateEffectDefinition({
     format = 'noisemaker-portable-effect',
