@@ -222,9 +222,11 @@ function Renderer:_resolved(pass,time,globals,external)
  local uniforms=copy(pass.uniforms)
  local automation=package.loaded['noisemaker.runtime.automation']
  if not automation then local ok,module=pcall(require,'noisemaker.runtime.automation');if ok then automation=module end end
+ local legacy1x = self.graph and self.graph.shaders ~= nil
+ local autoCtx = legacy1x and { legacy1x = true } or nil
  for _,name in ipairs(keys(pass.uniforms)) do
   local value=uniforms[name]
-  if automation and automation.resolve then uniforms[name]=automation.resolve(value,time,pass.uniformSpecs and pass.uniformSpecs[name],external)
+  if automation and automation.resolve then uniforms[name]=automation.resolve(value,time,pass.uniformSpecs and pass.uniformSpecs[name],external,autoCtx)
   elseif type(value)=='table' and not values.isArray(value) and (#value==0) then fail('ERR_AUTOMATION','Automation evaluator unavailable',{pass=pass.id,uniform=name}) end
  end
  return uniforms

@@ -340,6 +340,19 @@ do
   assert(firstAttr and firstAttr.inheritsStateSize == true and firstAttr.uniforms.stateSize == 64 and firstAttr.uniforms['stateSize_' .. emitNodes[1]] == 64, '2.x attractor preserves emitter stateSize x64')
   assert(secondLife and secondLife.inheritsStateSize == true and secondLife.uniforms.stateSize == 256 and secondLife.uniforms['stateSize_' .. emitNodes[2]] == 256, '2.x second emitter resets own stateSize to 256')
   assert(secondBb and secondBb.inheritsStateSize == true and secondBb.uniforms.stateSize == 256 and secondBb.uniforms['stateSize_' .. emitNodes[2]] == 256, '2.x billboard renderer preserves second emitter stateSize 256')
+  local graphMod = require('noisemaker.runtime.graph')
+  local okValid, validDiags = graphMod.validate(st2)
+  assert(okValid, 'graph.validate must admit inheritsStateSize on 2.x particle passes: ' .. tostring(validDiags and validDiags[1] and validDiags[1].message))
+
+  -- F11 uniformSpecs.type == 'int' and automation integer rounding/clamping
+  local automationMod = require('noisemaker.runtime.automation')
+  local ng = assert(compiler.compile('search synth\nnoise(seed: 1).write(o0)\nrender(o0)'))
+  local seedSpec = ng.passes[1].uniformSpecs and ng.passes[1].uniformSpecs.seed
+  assert(seedSpec and seedSpec.type == 'int', '2.x uniformSpecs emits type="int" for int globals')
+  local oscCfg = { type = 'Oscillator', oscType = 2, speed = 1, offset = 0, min = 0, max = 1 }
+  assert(automationMod.resolve(oscCfg, 0.25, { type = 'int', min = -5, max = 5 }) == -2, '2.x int automation rounds -2.5 to -2')
+  assert(automationMod.resolve(oscCfg, 0.75, { type = 'int', min = -5, max = 5 }) == 3, '2.x int automation rounds 2.5 to 3')
+  assert(automationMod.resolve(oscCfg, 0.25, { type = 'int', min = -5, max = 5 }, nil, { legacy1x = true }) == -2.5, 'legacy1x skips non-conditional int automation rounding')
 
   local st1 = assert(compiler.compile(table.concat({
     'search synth, points, render',

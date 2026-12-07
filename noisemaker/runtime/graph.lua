@@ -74,7 +74,7 @@ function M.dimension(spec,screen,uniforms,diagnostics)
  return math.max(1,math.floor(result))
 end
 local known={}
-for field in ('id program entryPoint drawMode drawBuffers count countUniform repeat blend conditions workgroups storageBuffers storageTextures name type clear viewport samplerTypes inputs outputs uniforms effectKey effectFunc effectNamespace nodeId stepIndex uniformSpecs uniformAliases inheritsVolumeSize scopedParams defines'):gmatch('%S+') do known[field]=true end
+for field in ('id program entryPoint drawMode drawBuffers count countUniform repeat blend conditions workgroups storageBuffers storageTextures name type clear viewport samplerTypes inputs outputs uniforms effectKey effectFunc effectNamespace nodeId stepIndex uniformSpecs uniformAliases inheritsVolumeSize inheritsStateSize scopedParams defines'):gmatch('%S+') do known[field]=true end
 function M.validate(graph)
  local function fail(code,message,pass) return nil,{{stage='graph',code=code,message=message,pass=pass}} end
  if type(graph)~='table' or type(graph.passes)~='table' or type(graph.programs)~='table' then return fail('ERR_GRAPH','Expected passes and programs') end

@@ -275,8 +275,20 @@ evaluateAutomation=function(config,time,range,external,depth,stack,context)
 end
 function M.resolve(value,time,paramSpec,externalState,context)
   if not automationType(value) then return value end
-  local result=evaluateAutomation(value,time,paramSpec,externalState or {},0,{},context or {wallTime=wallTimeMillis()})
-  if paramSpec and paramSpec.type=='int' then return math.floor(result+0.5) end
+  local ctx=context or {wallTime=wallTimeMillis()}
+  if ctx.wallTime==nil then ctx={wallTime=wallTimeMillis(),legacy1x=ctx.legacy1x} end
+  local result=evaluateAutomation(value,time,paramSpec,externalState or {},0,{},ctx)
+  if paramSpec and paramSpec.type=='int' then
+    local discreteInt=require('noisemaker.compiler.discrete_int')
+    if context and context.legacy1x then
+      return paramSpec.legacyRound and discreteInt.jsRound(result) or result
+    end
+    local coerced=discreteInt.coerce(result,paramSpec.min,paramSpec.max)
+    if not coerced.ok then
+      error('Automation value for integer parameter must be finite and within |round(value)| < 2^24 (got '..tostring(result)..')',0)
+    end
+    return coerced.value
+  end
   return result
 end
 M.evaluateAutomation=evaluateAutomation

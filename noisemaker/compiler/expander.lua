@@ -656,9 +656,10 @@ function M.expand(compilation, options)
                 end
                 local uniform=def.uniform or argName
                 if (def.type=='float' or def.type=='int') and not def.choices then
-                  pass.uniformSpecs[uniform]={min=def.min or 0,max=def.max or 100}
-                elseif def.type=='int' and def.choices and conditional[uniform] then
+                  pass.uniformSpecs[uniform]={type=def.type,min=def.min or 0,max=def.max or 100}
+                elseif def.type=='int' and def.choices and (not legacy1x or conditional[uniform]) then
                   local spec={type='int'}
+                  if conditional[uniform] then spec.legacyRound=true end
                   if type(def.min)=='number' and type(def.max)=='number' then spec.min=def.min; spec.max=def.max end
                   pass.uniformSpecs[uniform]=spec
                 end
@@ -679,7 +680,14 @@ function M.expand(compilation, options)
             for uniform, globalRef in pairs(passDef.uniforms or {}) do
               if type(globalRef)=='number' then pass.uniforms[uniform]=globalRef
               else
-                if globalRef ~= uniform then pass.uniformAliases=pass.uniformAliases or {}; pass.uniformAliases[uniform]=globalRef end
+                if globalRef ~= uniform then
+                  pass.uniformAliases=pass.uniformAliases or {}; pass.uniformAliases[uniform]=globalRef
+                  local gdef=effect.globals and effect.globals[globalRef]
+                  local existing=pass.uniformSpecs and pass.uniformSpecs[(gdef and gdef.uniform) or globalRef]
+                  if existing and gdef and gdef.type=='int' and not pass.uniformSpecs[uniform] then
+                    pass.uniformSpecs[uniform]=existing
+                  end
+                end
                 local def=effect.globals and effect.globals[globalRef]
                 local value=firstDefined(pipelineUniforms[uniform],pipelineUniforms[globalRef],def and def.default)
                 if value ~= nil then pass.uniforms[uniform]=def and def.type=='member' and enumValue(value) or clone(value) end
