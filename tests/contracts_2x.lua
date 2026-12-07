@@ -361,6 +361,22 @@ do
   local ex2, ch2, st2 = rendererMod.inputKeys('global_feedback_id_a@filter/feedback')
   assert(ex2 == 'global_feedback_id_a@filter/feedback' and ch2 == 'global_feedback' and st2 == 'global_feedback',
     'element-keyed chainless strips _id_ scope suffix')
+
+  local effValidator = require('noisemaker.catalog.effect_validator')
+  local v2Errs = effValidator.validateEffectDefinition({
+    format = 'noisemaker-portable-effect',
+    version = 2,
+    name = 'GlobalMeta',
+    namespace = 'user',
+    func = 'globalMeta',
+    globals = {
+      mode = { type = 'int', default = 0, choices = { a = 0, b = 1 }, displayOrder = { 'a', 'b' }, uniform = 'mode' },
+      seed = { type = 'int', default = 1, min = 1, max = 100, inheritsSeed = true, uniform = 'seed' },
+      tex = { type = 'surface', default = 'none', unset = 'black' },
+    },
+    passes = { { name = 'main', program = 'main', inputs = {}, outputs = { fragColor = 'outputTex' } } },
+  })
+  assert(#v2Errs == 0, '2.x global metadata (displayOrder, inheritsSeed, unset) validates cleanly: ' .. table.concat(v2Errs, '; '))
 end
 
 for _, name in ipairs({'privA', 'privB', 'coopOwner', 'coopReader', 'inlineStarter'}) do
