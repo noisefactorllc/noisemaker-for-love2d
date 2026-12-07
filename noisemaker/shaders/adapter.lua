@@ -1,5 +1,6 @@
 -- Structural GLSL 300 ES -> LÖVE GLSL 3 adapter. Original sources stay untouched.
 local lexer = require('noisemaker.shaders.lexer')
+local includes = require('noisemaker.shaders.includes')
 local half = require('noisemaker.shaders.half')
 local arrayIndex = require('noisemaker.shaders.array_index')
 local constantTrig = require('noisemaker.shaders.constant_trig')
@@ -120,6 +121,11 @@ local function fragmentOutput(code, outIndex)
   end
 end
 local function stage(source, kind, spec)
+  local expanded, includeErr = includes.expand(source, { path = spec.path, resolver = spec.includeResolver })
+  if not expanded then
+    return nil, diagnostic(includeErr.code or 'ERR_SHADER_INCLUDE', includeErr.detail or 'include expansion failed', includeErr, spec.path)
+  end
+  source = expanded
   local tokens, lexError = lexer.lex(source)
   if not tokens then return nil, diagnostic(lexError.code, 'lexing failed', lexError, spec.path) end
   local code = significant(tokens)

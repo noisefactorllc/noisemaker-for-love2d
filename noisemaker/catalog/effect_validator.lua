@@ -20,7 +20,8 @@ local dimKeys=set{'param','power','multiply','default','paramDefault','screenDiv
 local formats=set{'rgba16f','rgba16float','rgba8','rgba8unorm','rgba32f','rgba32float','r8','r8unorm','r16f','r16float','r32f','r32float'}
 local drawModes=set{'points','triangles','billboards'}
 local passTypes=set{'render','compute'}
-local topKeys=set{'name','namespace','func','description','tags','globals','passes','textures','textures3d','shaders','uniformLayout','uniformLayouts','paramAliases','openCategories','defaultProgram','hidden','deprecatedBy','externalTexture','externalMesh','builtinMeshes','outputTex3d','outputGeo','state','uniforms','onInit','onUpdate','onDestroy','asyncInit'}
+local topKeys=set{'format','version','name','namespace','func','description','tags','globals','passes','textures','textures3d','shaders','uniformLayout','uniformLayouts','paramAliases','openCategories','defaultProgram','hidden','deprecatedBy','externalTexture','externalMesh','builtinMeshes','outputTex','outputTex3d','outputGeo','outputXyz','outputVel','outputRgba','state','uniforms','onInit','onUpdate','onDestroy','asyncInit','cooperatingGroups','tiling','tilingReason','samplingRadius','loopLevel','displayOrder','starter','is3D'}
+local cooperatingRoles=set{'owner','writer','reader','reader-writer','host-filled'}
 local pipelineInputs=set{'inputTex','inputTex3d','inputGeo','inputXyz','inputVel','inputRgba','noise','midiNoteGrid','feedback','selfTex','outputTex','none'}
 local pipelineOutputs=set{'outputTex','outputTex3d','outputXyz','outputVel','outputRgba'}
 local dimensionWords=set{'screen','auto','input','resolution'}
@@ -553,6 +554,31 @@ function M.validateEffectDefinition(def)
       if object(spec) and nonempty(spec.uniform) then context.uniformNames[spec.uniform]=true end
     end
   end
+  if def.format~=nil or def.version~=nil then
+    if def.format~='noisemaker-portable-effect' then
+      add(errors,"Invalid portable effect \"format\": expected 'noisemaker-portable-effect'")
+    end
+    if not integer(def.version) or (def.version~=1 and def.version~=2) then
+      add(errors,'Invalid portable effect "version": expected integer 1 or 2')
+    end
+  end
+  if def.cooperatingGroups~=nil then
+    if not isArray(def.cooperatingGroups) then
+      add(errors,'"cooperatingGroups" must be an array')
+    else
+      for idx,entry in ipairs(def.cooperatingGroups) do
+        local label='cooperatingGroups['..(idx-1)..']'
+        if not object(entry) then
+          add(errors,label..': must be an object')
+        else
+          checkKeys(entry,set{'group','role','resources'},errors,label)
+          if not nonempty(entry.group) then add(errors,label..': "group" must be a non-empty string') end
+          if not cooperatingRoles[entry.role] then add(errors,label..": unknown role '"..tostring(entry.role).."'") end
+          if not object(entry.resources) then add(errors,label..': "resources" must be an object') end
+        end
+      end
+    end
+  end
   if not nonempty(def.name) then add(errors,'Missing or invalid "name" property') end
   for _,field in ipairs({'namespace','func','deprecatedBy','externalTexture','externalMesh','outputTex3d','outputGeo'}) do
     if def[field]~=nil and not nonempty(def[field]) then add(errors,'"'..field..'" must be a non-empty string') end
@@ -584,7 +610,23 @@ function M.validateEffectDefinition(def)
     if def[hook]~=nil and type(def[hook])~='function' then add(errors,'"'..hook..'" must be a function') end
   end
   globals(def.globals,errors,context)
-  if not isArray(def.passes) or #def.passes==0 then add(errors,'Missing or empty "passes" array')
+  if def.format=='noisemaker-portable-effect' and object(def.passes) then
+    local passKeysList=keys(def.passes)
+    if #passKeysList==0 then add(errors,'Missing or empty "passes" object')
+    else
+      for index,passName in ipairs(passKeysList) do
+        local pass=def.passes[passName]
+        if object(pass) and pass.name==nil then
+          local normalized={}
+          for k,v in pairs(pass) do normalized[k]=v end
+          normalized.name=passName
+          validatePass(def,normalized,index-1,errors,context)
+        else
+          validatePass(def,pass,index-1,errors,context)
+        end
+      end
+    end
+  elseif not isArray(def.passes) or #def.passes==0 then add(errors,'Missing or empty "passes" array')
   else for index,pass in ipairs(def.passes) do validatePass(def,pass,index-1,errors,context) end end
   textures(def.textures,errors,'textures')
   textures(def.textures3d,errors,'textures3d')

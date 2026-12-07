@@ -1,5 +1,6 @@
 local registry = require('noisemaker.catalog.registry')
 local values = require('noisemaker.compiler.values')
+local discreteInt = require('noisemaker.compiler.discrete_int')
 local M = {}
 
 local NULL = values.NULL
@@ -7,7 +8,8 @@ local messages = {
   S001 = 'Unknown identifier', S002 = 'Argument out of range',
   S003 = 'Variable used before assignment', S004 = 'Cannot assign null or undefined',
   S005 = 'Illegal chain structure', S006 = 'Starter chain missing write() call',
-  S007 = 'Deprecated parameter alias', S008 = 'Deprecated effect', S009 = 'Too many positional arguments'
+  S007 = 'Deprecated parameter alias', S008 = 'Deprecated effect', S009 = 'Too many positional arguments',
+  S010 = 'Duplicate element id', S011 = 'Duplicate element id in let', S016 = 'Invalid integer parameter value'
 }
 -- Hard removal date that upstream paramAliases.js states for all parameter aliases.
 local ALIAS_EOL_DATE = '2027-06-01'
@@ -16,8 +18,15 @@ local stateValues = {time=true, frame=true, mouse=true, resolution=true, seed=tr
 local stateSurfaces = {time=true,frame=true,mouse=true,resolution=true,seed=true,a=true}
 local stringAllow = {['text.text']=true,['text.font']=true,['text.justify']=true,['text.style']=true}
 
-local function keepElementId(node,args)
-  if type(node)=='table' and node.type=='String' and node._varRef==nil and node.value:match('^[A-Za-z][A-Za-z0-9_]*$') then args._id=node.value end
+local function isValidElementId(value)
+  return type(value) == 'string' and value:match('^[A-Za-z][A-Za-z0-9_]*$') ~= nil
+end
+
+local function rejectValueId(node, diagnostic)
+  if type(node) == 'table' and node._id ~= nil then
+    local at = (type(node._id) == 'table' and node._id.loc) and node._id or node
+    diagnostic('S001', at, "_id: names a chain element, and a 'read()' or 'read3d()' passed as a value is not one")
+  end
 end
 
 -- Identifier nodes that already have their S003 for a read before the let, in the validate
@@ -241,6 +250,7 @@ local function resolveArg(node, def, effectName, symbols, diagnostic)
   end
   if kind == 'surface' then
     if node and node.type == 'String' then diagnostic('S001', node, "String literal not allowed for surface parameter '" .. def.name .. "'") end
+    if node and (node.type == 'Read' or node.type == 'Read3D') then rejectValueId(node, diagnostic) end
     local surface = toSurface(node)
     if node and node.type == 'Read' then surface = toSurface(node.surface) end
     if node and node.type == 'Call' and node.name == 'read' then surface = toSurface((node.args or {})[1] or (node.kwargs or {}).tex) end
@@ -363,6 +373,23 @@ local function resolveArg(node, def, effectName, symbols, diagnostic)
   end
   if type(number) == 'number' or (node and node.type == 'Number' and number == NULL) then
     if kind == 'member' then return number end
+    if kind == 'int' then
+      local rawNum = (number == NULL) and (0 / 0) or number
+      local coerced = discreteInt.coerce(rawNum, def.min, def.max)
+      if not coerced.ok then
+        if coerced.reason == 'non_finite' then
+          diagnostic('S016', node, "Integer parameter '" .. def.name .. "' in " .. effectName .. '() must be a finite number')
+        else
+          diagnostic('S016', node, "Integer parameter '" .. def.name .. "' in " .. effectName .. '() exceeds exact 24-bit integer range (|n| < 16777216)')
+        end
+        return copy(def.default)
+      end
+      if coerced.clamped then
+        diagnostic('S002', node, "Argument out of range for '" .. def.name .. "' in " .. effectName .. '() (got ' .. values.toJSString(coerced.rounded) .. ', clamped to ' .. values.toJSString(coerced.value) .. ')')
+      end
+      if (node.type == 'Number' or node.type == 'Boolean') and node._varRef then return {_varRef=node._varRef,value=coerced.value} end
+      return coerced.value
+    end
     local bounded = clamp(number, def)
     if bounded ~= number then diagnostic('S002',node,"Argument out of range for '" .. def.name .. "' in " .. effectName .. '() (got ' .. values.toJSString(number) .. ', clamped to ' .. values.toJSString(bounded) .. ')') end
     -- A number that a let supplied keeps its variable name, as upstream keeps it.
@@ -408,7 +435,7 @@ function M.validate(ast)
     end
     local text = message or messages[code]
     if name and not text:find(name,1,true) and not text:find("'",1,true) then text = text .. ": '" .. name .. "'" end
-    local item = {code=code,message=text,severity=(code == 'S002' or code == 'S007' or code == 'S008' or code == 'S009') and 'warning' or 'error'}
+    local item = {code=code,message=text,severity=(code == 'S002' or code == 'S007' or code == 'S008' or code == 'S009' or code == 'S010') and 'warning' or 'error'}
     item.nodeId = node and node.id or values.UNDEFINED
     if node and node.loc then item.location = {line=node.loc.line,column=node.loc.column or node.loc.col} end
     if name then item.identifier = tostring(name) end
@@ -468,6 +495,48 @@ function M.validate(ast)
     end
     for _, key in ipairs(values.keys(node)) do reportReadsBeforeLet(node[key]) end
   end
+  local is1xShaders = ast.shaders and type(ast.shaders.value) == 'string' and ast.shaders.value:match('^1') ~= nil or false
+  local elementIdRecords = {}
+  local function recordElementId(idNode, element, args)
+    if idNode == nil then return end
+    local at = (type(idNode) == 'table' and idNode.loc) and idNode or element
+    if type(idNode) ~= 'table' or idNode.type ~= 'String' or idNode._varRef ~= nil or not isValidElementId(idNode.value) then
+      diagnostic('S001', at, "_id: takes a string literal of letters, digits and '_' that starts with a letter")
+      return
+    end
+    args._id = idNode.value
+    elementIdRecords[args] = { id = idNode.value, at = at }
+  end
+  local function settleElementIds(allPlans)
+    local steps = {}
+    local function visit(node)
+      if type(node) ~= 'table' or node == NULL or node == values.UNDEFINED then return end
+      if type(node.chain) == 'table' then
+        for _, step in ipairs(node.chain) do
+          if type(step) == 'table' and step.args and elementIdRecords[step.args] then
+            steps[#steps + 1] = step
+          end
+        end
+      end
+      for _, key in ipairs({'then', 'elif', 'else', 'body'}) do
+        if type(node[key]) == 'table' then
+          for _, child in ipairs(node[key]) do visit(child) end
+        end
+      end
+    end
+    for _, plan in ipairs(allPlans or {}) do visit(plan) end
+    table.sort(steps, function(a, b) return (a.temp or 0) < (b.temp or 0) end)
+    local byId = {}
+    for _, step in ipairs(steps) do
+      local rec = elementIdRecords[step.args]
+      if byId[rec.id] then
+        step.idDuplicate = true
+        diagnostic('S010', rec.at, "Duplicate element id '" .. rec.id .. "'")
+      else
+        byId[rec.id] = step
+      end
+    end
+  end
   local function processStatement(stmt,nested,input)
     local chain = {}
     local hasWrite = stmt.write and stmt.write ~= NULL or stmt.write3d and stmt.write3d ~= NULL
@@ -484,7 +553,7 @@ function M.validate(ast)
     local function add(op,args,from,builtin,original)
       local index = tempIndex; tempIndex = tempIndex + 1
       local step = {op=op,args=args,from=from,temp=index}
-      if builtin and original then keepElementId(original._id,args) end
+      if builtin and original then recordElementId(original._id,original,args) end
       if builtin then step.builtin=true end
       if original and original.leadingComments then step.leadingComments=copy(original.leadingComments) end
       chain[#chain+1] = step
@@ -532,10 +601,12 @@ function M.validate(ast)
             diagnostic('S008',original,"effect '" .. call.name .. "' is deprecated, use '" .. effect.deprecatedBy .. "' instead.")
           end
           local root = current == NULL
-          if root and not starter(effect) then diagnostic('S005',original)
+          local isStarter = starter(effect)
+          if root and not isStarter then diagnostic('S005',original)
           else
-            if not root and starter(effect) then diagnostic('S005',original) end
-            local from = (root or starter(effect)) and NULL or current
+            local inlineStarter = (not root) and isStarter
+            if inlineStarter and is1xShaders then diagnostic('S005',original) end
+            local from = (root or (inlineStarter and is1xShaders)) and NULL or current
             local kwargs = copy(call.kwargs or {})
             -- Resolve deprecated parameter aliases (upstream resolveParamAliases): the canonical
             -- name takes the alias's value unless both are given, and each alias warns.
@@ -597,7 +668,7 @@ function M.validate(ast)
               if value ~= nil then args[def.name] = value end
               if source then argSources=argSources or {}; argSources[def.name]=source end
             end
-            if kwargs._id then keepElementId(kwargs._id,args);seen._id=true end
+            if kwargs._id ~= nil then recordElementId(kwargs._id,original,args);seen._id=true end
             if kwargs._skip then
               args._skip = kwargs._skip.type == 'Boolean' and kwargs._skip.value or false
               seen._skip = true
@@ -609,6 +680,14 @@ function M.validate(ast)
               diagnostic('S009',call.args[#definitions+1],"Too many positional arguments for "..call.name.."(): '"..call.name.."' takes "..#definitions)
             end
             local step = add(name,args,from,false,original)
+            if inlineStarter and not is1xShaders then
+              step.inlineStarter = true
+              local authored = {}
+              for _, def in ipairs(definitions) do
+                if seen[def.name] then authored[#authored + 1] = def.name end
+              end
+              if #authored > 0 then step.authoredInputs = authored end
+            end
             if call.namespace then
               step.namespace = {call={name=call.namespace.name or NULL,resolved=call.namespace.resolved or NULL,
                 explicit=call.namespace.explicit == true,source=call.namespace.source or NULL}}
@@ -732,9 +811,11 @@ function M.validate(ast)
     if plan then plans[#plans+1] = plan end
   end
   declareVarsBefore(math.huge)
+  settleElementIds(plans)
   activeReads = previousReads
   local render = ast.render and ast.render ~= NULL and ast.render.name or NULL
   local result = {plans=plans,diagnostics=diagnostics,render=render,vars=arraycopy(ast.vars),searchNamespaces=arraycopy(searchOrder)}
+  if ast.shaders then result.shaders = copy(ast.shaders) end
   if ast.trailingComments then result.trailingComments=copy(ast.trailingComments) end
   return result
 end

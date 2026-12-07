@@ -13,10 +13,12 @@ const reference = check ? null : (await resolveReference({projectRoot:project,re
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
 const quote = value => JSON.stringify(value).replace(/[\u0080-\uffff]/g, ch => [...Buffer.from(ch)].map(byte => `\\${String(byte).padStart(3, '0')}`).join(''))
 const entries = {}
+const sharedEntries = {}
 const wanted = new Set()
 for (const item of inventory.sources) {
-  if (!item.path.startsWith('shaders/effects/') || !/\.(glsl|vert|frag)$/.test(item.path)) throw new Error(`Invalid inventory source ${item.path}`)
-  const suffix = item.path.slice('shaders/effects/'.length)
+  const isShared = item.path.startsWith('shaders/shared/') && /\.glsl$/.test(item.path)
+  if (!isShared && (!item.path.startsWith('shaders/effects/') || !/\.(glsl|vert|frag)$/.test(item.path))) throw new Error(`Invalid inventory source ${item.path}`)
+  const suffix = isShared ? item.path.slice('shaders/'.length) : item.path.slice('shaders/effects/'.length)
   if (suffix.split('/').includes('..')) throw new Error(`Invalid source path ${suffix}`)
   const target = join(destination, suffix)
   wanted.add(target)
@@ -30,6 +32,10 @@ for (const item of inventory.sources) {
     mkdirSync(dirname(target), { recursive: true })
     if (!existsSync(target) || !readFileSync(target).equals(bytes)) writeFileSync(target, bytes)
   }
+  if (isShared) {
+    sharedEntries[suffix] = {path: `noisemaker/shaders/source/${suffix}`, sha256: item.sha256, bytes: item.bytes}
+    continue
+  }
   const parts = suffix.split('/')
   const extension = extname(parts.at(-1)).slice(1)
   const program = parts.at(-1).slice(0, -(extension.length + 1))
@@ -41,6 +47,9 @@ for (const item of inventory.sources) {
 }
 const sorted = Object.fromEntries(Object.entries(entries).sort(([a], [b]) => a.localeCompare(b, 'en')))
 const manifest = {schema: 1, authority: inventory.authority, sourceCount: inventory.sources.length, programCount: Object.keys(sorted).length, programs: sorted}
+if (Object.keys(sharedEntries).length > 0) {
+  manifest.shared = Object.fromEntries(Object.entries(sharedEntries).sort(([a], [b]) => a.localeCompare(b, 'en')))
+}
 const json = JSON.stringify(manifest, null, 2) + '\n'
 function luaValue(value) {
   if (value === null) return 'nil'

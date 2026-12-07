@@ -2,7 +2,7 @@ local values = require('noisemaker.compiler.values')
 local M = {}
 local NULL = values.NULL
 local DEFAULT_NAMESPACES = {'io','classicNoisedeck','synth','mixer','filter','render','points','synth3d','filter3d','user'}
-local stages = {P001='parser',P002='parser',P003='parser',P004='parser',P005='parser',P006='parser',P007='parser',P008='parser',P009='parser',P010='parser'}
+local stages = {P001='parser',P002='parser',P003='parser',P004='parser',P005='parser',P006='parser',P007='parser',P008='parser',P009='parser',P010='parser',P014='parser'}
 local severity = {P008='warning',P009='warning',P010='warning'}
 local function set(items)
   local out={}
@@ -478,6 +478,9 @@ function M.parse(tokens,options)
   parseStatement=function()
     local t=peek()
     if t.type=='SEARCH' then fail('P004',string.format("'search' directive is only allowed at the start of the program at line %d col %d",t.line,t.col),t) end
+    if t.type=='IDENT' and t.lexeme=='shaders' and peek(1).type~='LPAREN' and peek(1).type~='DOT' then
+      fail('P014',string.format("'shaders' directive must appear before other statements at line %d col %d",t.line,t.col),t)
+    end
     if t.type=='LET' then
       advance()
       local name=expect('IDENT','Expected identifier').lexeme
@@ -517,9 +520,61 @@ function M.parse(tokens,options)
     return {chain=chain,write=write,write3d=write3d}
   end
   local programSearchOrder
+  local programShaders
   local programNamespace={imports={},default=NULL}
   local validNamespaces=options.validNamespaces or DEFAULT_NAMESPACES
   local validSet=set(validNamespaces)
+  local function isShadersVersionValid(version)
+    if type(version)~='string' then return false end
+    local parts={}
+    for part in version:gmatch('[^.]+') do parts[#parts+1]=part end
+    if #parts<1 or #parts>3 then return false end
+    if table.concat(parts,'.')~=version then return false end
+    if parts[1]~='1' then return false end
+    for i=2,#parts do
+      local p=parts[i]
+      if not (p=='0' or p:match('^[1-9][0-9]*$')) then return false end
+    end
+    return true
+  end
+  local function isShadersDirectiveStart()
+    local t=peek()
+    if t.type~='IDENT' or t.lexeme~='shaders' then return false end
+    local nextType=peek(1).type
+    return nextType~='LPAREN' and nextType~='DOT'
+  end
+  local plans,vars,render,trailingComments={},{},NULL,{}
+  local function parseShadersDirective()
+    local t=advance()
+    if programShaders~=nil then
+      fail('P014',string.format('Only one shaders directive is allowed per program at line %d col %d',t.line,t.col),t)
+    end
+    if #plans>0 or #vars>0 or render~=NULL then
+      fail('P014',string.format("'shaders' directive must appear before other statements at line %d col %d",t.line,t.col),t)
+    end
+    if not programSearchOrder then
+      fail('P014',string.format("'shaders' directive must follow the search directive at line %d col %d",t.line,t.col),t)
+    end
+    local first=peek()
+    if first.type~='NUMBER' or first.line~=t.line then
+      fail('P014',string.format('The shaders version must be a 1.x version (1, 1.0, or 1.0.353) at line %d col %d',first.line,first.col),first)
+    end
+    local prev=advance()
+    local version=prev.lexeme
+    while peek().type=='NUMBER' and peek().lexeme:sub(1,1)=='.' and peek().line==prev.line and peek().col==prev.col+#prev.lexeme do
+      prev=advance()
+      version=version..prev.lexeme
+    end
+    local trailing=peek()
+    if trailing.line==t.line and trailing.type~='EOF' and trailing.type~='SEMICOLON' and trailing.type~='COMMENT' then
+      fail('P014',string.format("Unexpected token '%s' in shaders directive at line %d col %d",trailing.lexeme,trailing.line,trailing.col),trailing)
+    end
+    if not isShadersVersionValid(version) then
+      fail('P014',string.format("The shaders version '%s' must be a 1.x version (1, 1.0, or 1.0.353) at line %d col %d",version,first.line,first.col),first)
+    end
+    programShaders={value=version,loc=locOf(t)}
+    while peek().type=='SEMICOLON' do advance() end
+  end
   local function parseSearchDirective()
     if programSearchOrder then
       local t=peek();fail('P004',string.format('Only one search directive is allowed per program at line %d col %d',t.line,t.col),t)
@@ -545,7 +600,6 @@ function M.parse(tokens,options)
     programNamespace.default={name=namespaces[1],source='search',explicit=true}
     while peek().type=='SEMICOLON' do advance() end
   end
-  local plans,vars,render,trailingComments={},{},NULL,{}
   local function parseRenderDirective()
     advance();expect('LPAREN',"Expect '('")
     if peek().type~='OUTPUT_REF' then fail('P005','Expected output reference in render()',peek()) end
@@ -564,6 +618,8 @@ function M.parse(tokens,options)
             local t=peek();fail('P004',string.format("'search' directive must appear before other statements at line %d col %d",t.line,t.col),t)
           end
           parseSearchDirective()
+        elseif isShadersDirectiveStart() then
+          parseShadersDirective()
         elseif peek().type=='RENDER' then
           if render~=NULL then
             local t=peek();fail('P005',string.format('Duplicate render() directive at line %d col %d',t.line,t.col),t)
@@ -587,12 +643,14 @@ function M.parse(tokens,options)
       end
     end
   end
+  if isShadersDirectiveStart() then parseShadersDirective() end
   local eof=expect('EOF','Expected end of input')
   if not programSearchOrder or #programSearchOrder==0 then
     fail('P004',"Missing required 'search' directive. Every program must start with 'search <namespace>, ...' to specify namespace search order.",eof)
   end
   local program={type='Program',plans=plans,render=render,
     namespace={imports=programNamespace.imports,default=programNamespace.default,searchOrder=copyArray(programSearchOrder)}}
+  if programShaders~=nil then program.shaders=programShaders end
   if #vars>0 then program.vars=vars end
   if #trailingComments>0 then program.trailingComments=trailingComments end
   return program

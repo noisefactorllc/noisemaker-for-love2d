@@ -105,7 +105,95 @@ local function resolveGlobal(name)
   return name
 end
 
--- Find globals deliberately shared by different effects in a chain.
+local function elementStateKey(id, op)
+  return 'id_' .. id .. '@' .. op
+end
+M.elementStateKey = elementStateKey
+
+local GROUP_OWNER_ROLES = {owner=true, writer=true, ['host-filled']=true}
+
+local function builtInCooperatingGroups(effect)
+  if not effect then return nil end
+  if type(effect.cooperatingGroups) == 'table' then return effect.cooperatingGroups end
+  local ns, fn = effect.namespace, effect.func
+  if ns == 'render' and fn == 'loopBegin' then
+    return {{group='loop', role='owner', resources={global_loop_state='write'}}}
+  end
+  if ns == 'render' and fn == 'loopEnd' then
+    return {{group='loop', role='reader', resources={global_loop_state='read'}}}
+  end
+  if ns == 'render' and fn == 'meshLoader' then
+    return {{group='mesh', role='owner', resources={global_mesh_positions='write', global_mesh_normals='write', global_mesh_uvs='write'}}}
+  end
+  if ns == 'render' and fn == 'meshRender' then
+    return {{group='mesh', role='reader', resources={global_mesh_positions='read', global_mesh_normals='read', global_mesh_uvs='read'}}}
+  end
+  local particleRes = {}
+  local hasParticle = false
+  local function addParticleRef(ref)
+    if particleTexture(ref) then particleRes[ref] = 'read-write'; hasParticle = true end
+  end
+  for name in pairs(effect.textures or {}) do addParticleRef(name) end
+  for _, passDef in ipairs(effect.passes or {}) do
+    for _, ref in pairs(passDef.inputs or {}) do addParticleRef(ref) end
+    for _, ref in pairs(passDef.outputs or {}) do addParticleRef(ref) end
+  end
+  if hasParticle then
+    local isOwner = effect.textures and effect.textures.global_xyz ~= nil
+    return {{group='particles', role=isOwner and 'owner' or 'reader-writer', resources=particleRes}}
+  end
+  return nil
+end
+
+local function findCooperatingGroupResource(effect, texName)
+  local groups = builtInCooperatingGroups(effect)
+  if type(groups) ~= 'table' then return nil end
+  for _, entry in ipairs(groups) do
+    if type(entry) == 'table' and type(entry.resources) == 'table' and entry.resources[texName] ~= nil then
+      return {group=entry.group, role=entry.role, resourceRole=entry.resources[texName]}
+    end
+  end
+  return nil
+end
+
+local function collectChainCooperatingGroups(chain, chainScopeId)
+  local groups = {}
+  for _, step in ipairs(chain or {}) do
+    if not step.builtin and not (step.args and step.args._skip == true) then
+      local effect = registry.getEffect(step.op)
+      local decls = builtInCooperatingGroups(effect)
+      if type(decls) == 'table' then
+        local identity = (type(step.args and step.args._id) == 'string' and not step.idDuplicate) and step.args._id or nil
+        local stateKey = identity and elementStateKey(identity, step.op) or nil
+        for _, entry in ipairs(decls) do
+          if type(entry) == 'table' and entry.group and entry.group ~= 'particles' then
+            local existing = groups[entry.group]
+            local isOwner = GROUP_OWNER_ROLES[entry.role] == true
+            if not existing then
+              groups[entry.group] = {
+                group=entry.group,
+                scopeId=(isOwner and stateKey) or chainScopeId,
+                ownerStep=isOwner and step.temp or nil,
+                ownerOp=isOwner and step.op or nil,
+                ownerIdentity=isOwner and identity or nil,
+                ownerKey=isOwner and stateKey or nil,
+              }
+            elseif isOwner and existing.ownerStep == nil then
+              if stateKey then existing.scopeId = stateKey end
+              existing.ownerStep = step.temp
+              existing.ownerOp = step.op
+              existing.ownerIdentity = identity
+              existing.ownerKey = stateKey
+            end
+          end
+        end
+      end
+    end
+  end
+  return groups
+end
+
+-- Find globals deliberately shared by different effects in a chain (1.x legacy mode).
 local function collectGlobalTextureUsers(chain)
   local users = {}
   local effects = {}
@@ -140,6 +228,7 @@ end
 
 function M.expand(compilation, options)
   options = options or {}
+  local legacy1x = compilation.shaders and type(compilation.shaders.value) == 'string' and compilation.shaders.value:match('^1') ~= nil or false
   local passes, errors, programs, textureSpecs, textureMap = {}, {}, {}, {}, {}
   local mediaSteps, mediaStepIds = {}, {}
   local writtenVolumes, readVolumes, exportedTextures = {}, {}, {}
@@ -159,11 +248,16 @@ function M.expand(compilation, options)
     end
     local current = {input=nil,input3d=nil,geo=nil,xyz=nil,vel=nil,rgba=nil}
     local lastInlineWriteTarget, particleId
+    local currentParticleHeightTex, currentParticleDiffuseTex = nil, nil
+    local currentParticleFieldActive, currentParticleDiffuseActive = 0, 0
     local pipelineUniforms = {}
     local chainId = 'chain_' .. (planIndex-1)
     local volumeSizeParam = 'volumeSize_' .. chainId
+    local currentVolumeSizeParam = volumeSizeParam
     local globalTextureUsers = collectGlobalTextureUsers(plan.chain)
+    local chainCooperatingGroups = legacy1x and {} or collectChainCooperatingGroups(plan.chain, chainId)
     local seenEffects = {}
+    local claimedPrivateGlobals = {}
     local sizeParamOwners = {} -- chain-scoped sizing param -> first node that sizes from it
     local function scopeParticle(name)
       if particleId and particleTexture(name) then return name .. '_' .. particleId end
@@ -184,9 +278,9 @@ function M.expand(compilation, options)
         if tex3d then current.input3d = tex3d.kind == 'vol' and 'global_' .. tex3d.name or tex3d.name end
         if geo then current.geo = 'global_' .. geo.name end
         if current.input3d then
-          readVolumes[volumeSizeParam] = {surface=current.input3d,writer=writtenVolumes[current.input3d]}
+          readVolumes[currentVolumeSizeParam] = {surface=current.input3d,writer=writtenVolumes[current.input3d]}
           pipelineUniforms.volumeSize = (writtenVolumes[current.input3d] or {}).value or 64
-          pipelineUniforms[volumeSizeParam] = pipelineUniforms.volumeSize
+          pipelineUniforms[currentVolumeSizeParam] = pipelineUniforms.volumeSize
           textureMap[nodeId .. '_out3d'] = current.input3d
         end
         if current.geo then textureMap[nodeId .. '_outGeo'] = current.geo end
@@ -209,7 +303,7 @@ function M.expand(compilation, options)
           local target = 'global_' .. tex3d.name
           exportedTextures[target] = current.input3d
           if textureSpecs[current.input3d] then textureSpecs[target]=clone(textureSpecs[current.input3d]) end
-          if pipelineUniforms.volumeSize ~= nil then writtenVolumes[target]={param=volumeSizeParam,value=pipelineUniforms.volumeSize} end
+          if pipelineUniforms.volumeSize ~= nil then writtenVolumes[target]={param=currentVolumeSizeParam,value=pipelineUniforms.volumeSize} end
           if current.input3d ~= target then addBlit(nodeId .. '_write3d_vol_blit',current.input3d,target,nodeId,step.temp) end
         end
         if geo and geo.name ~= 'none' and current.geo then
@@ -230,22 +324,46 @@ function M.expand(compilation, options)
         local effect = registry.getEffect(effectName)
         if not effect then errors[#errors+1]={message="Effect '" .. tostring(effectName) .. "' not found",step=step}
         else
-          -- Preserve legacy IDs for the first instance. Repeated private state
-          -- gets a node suffix; cooperating effects retain the shared chain scope.
-          local instanceScopeId = seenEffects[effect] and chainId .. '_' .. nodeId or chainId
-          seenEffects[effect] = true
+          local stateKey = (type(step.args and step.args._id) == 'string' and not step.idDuplicate) and elementStateKey(step.args._id, effectName) or nil
+          local localTexPrefix = stateKey or nodeId
+          local createParticles = effect.textures and effect.textures.global_xyz ~= nil
+          if createParticles then
+            particleId = stateKey or nodeId
+            current.xyz=nil; current.vel=nil; current.rgba=nil
+          end
+          local legacyInstanceScopeId = legacy1x and (stateKey or (seenEffects[effect] and (chainId .. '_' .. nodeId) or chainId)) or nil
+          if legacy1x then seenEffects[effect] = true end
           local ownedTextures = {}
           for name in pairs(effect.textures or {}) do ownedTextures[name] = true end
           for name in pairs(effect.textures3d or {}) do ownedTextures[name] = true end
           for _, passDef in ipairs(effect.passes or {}) do
             for _, ref in pairs(passDef.outputs or {}) do ownedTextures[ref] = true end
           end
-          -- Read-only globals can be external uploads, whose bindings retain chain IDs.
-          local function isPrivateGlobal(texName)
-            return ownedTextures[texName] == true and (globalTextureUsers[texName] or {count=0}).count == 1
+          local stepPrivateGlobalScopes = {}
+          local function privateGlobalScope(texName)
+            if stateKey then return stateKey end
+            if stepPrivateGlobalScopes[texName] then return stepPrivateGlobalScopes[texName] end
+            local scope
+            if not claimedPrivateGlobals[texName] then
+              claimedPrivateGlobals[texName] = nodeId
+              scope = chainId
+            elseif claimedPrivateGlobals[texName] == nodeId then
+              scope = chainId
+            else
+              scope = chainId .. '_' .. nodeId
+            end
+            stepPrivateGlobalScopes[texName] = scope
+            return scope
           end
-          local function globalScope(texName)
-            return isPrivateGlobal(texName) and instanceScopeId or chainId
+          local function isDeclaredSharedGlobal(texName)
+            return findCooperatingGroupResource(effect, texName) ~= nil
+          end
+          -- Read-only globals can be external uploads, whose bindings retain chain IDs under 1.x.
+          local function isPrivateGlobal(texName)
+            if legacy1x then
+              return ownedTextures[texName] == true and (globalTextureUsers[texName] or {count=0}).count == 1
+            end
+            return not isDeclaredSharedGlobal(texName)
           end
           -- The first node to size private state from a param keeps the legacy
           -- chain-scoped name; any other node, of the same or another effect, gets its own.
@@ -254,15 +372,87 @@ function M.expand(compilation, options)
             if owner == nil then sizeParamOwners[scopedParam] = nodeId end
             return isPrivate and owner ~= nil and owner ~= nodeId and scopedParam .. '_' .. nodeId or scopedParam
           end
-          -- Particle scoping takes priority over private state and shared chain state.
+          local function resolveGlobalTex(texName)
+            if legacy1x then
+              local particle = scopeParticle(texName)
+              if particle ~= texName then return particle end
+              local scope = isPrivateGlobal(texName) and legacyInstanceScopeId or chainId
+              return texName .. '_' .. scope
+            end
+            local groupDecl = findCooperatingGroupResource(effect, texName)
+            if groupDecl then
+              if groupDecl.group == 'particles' then
+                local scopeId = particleId or privateGlobalScope(texName)
+                return texName .. '_' .. scopeId
+              end
+              local groupInfo = chainCooperatingGroups[groupDecl.group]
+              local scopeId = (groupInfo and groupInfo.scopeId) or chainId
+              return texName .. '_' .. scopeId
+            end
+            return texName .. '_' .. privateGlobalScope(texName)
+          end
           local function scopeChain(name)
-            local particle = scopeParticle(name)
-            if particle ~= name then return particle end
-            if starts(name,'global_') then return name .. '_' .. globalScope(name) end
+            if starts(name,'global_') then return resolveGlobalTex(name) end
             return name
           end
-          local createParticles = effect.textures and effect.textures.global_xyz
-          if createParticles then particleId=nodeId; current.xyz=nil; current.vel=nil; current.rgba=nil end
+          -- 2.x inline starter input binding: bind upstream 2D/3D/geo to first unset matching input.
+          local inlineBoundInputs = {}
+          if not legacy1x and step.inlineStarter and step.from ~= nil and step.from ~= NULL then
+            local prevNodeId = 'node_' .. step.from
+            local upstream2d = textureMap[prevNodeId .. '_out'] or current.input
+            local upstream3d = textureMap[prevNodeId .. '_out3d'] or current.input3d
+            local upstreamGeo = textureMap[prevNodeId .. '_outGeo'] or current.geo
+            local authoredSet = {}
+            for _, k in ipairs(step.authoredInputs or {}) do authoredSet[k] = true end
+            local bound2d, bound3d, boundGeo = false, false, false
+            for _, gName in ipairs(ordered(effect.globals)) do
+              local gDef = effect.globals[gName]
+              if gDef and not authoredSet[gName] then
+                if gDef.type == 'surface' and not bound2d and upstream2d then
+                  inlineBoundInputs[gName] = upstream2d; bound2d = true
+                elseif gDef.type == 'volume' and not bound3d and upstream3d then
+                  inlineBoundInputs[gName] = upstream3d; bound3d = true
+                elseif gDef.type == 'geometry' and not boundGeo and upstreamGeo then
+                  inlineBoundInputs[gName] = upstreamGeo; boundGeo = true
+                end
+              end
+            end
+          end
+          -- Volume size ownership (3D producer / inline 3D starter).
+          local declaresVolumeSize = effect.globals and effect.globals.volumeSize ~= nil or false
+          local inheritsUpstreamVolumeSize = declaresVolumeSize and current.input3d ~= nil and not step.inlineStarter and pipelineUniforms.volumeSize ~= nil
+          local ownsVolumeSize = declaresVolumeSize and not inheritsUpstreamVolumeSize
+          local stepVolumeSizeParam = currentVolumeSizeParam
+          if ownsVolumeSize then
+            if stateKey then stepVolumeSizeParam = 'volumeSize_' .. stateKey
+            else stepVolumeSizeParam = claimSizeParam(volumeSizeParam, true) end
+            currentVolumeSizeParam = stepVolumeSizeParam
+          end
+          local function resolveSurfaceArgVal(arg)
+            if arg == nil or arg == NULL then return nil end
+            if type(arg) == 'table' then
+              if arg.kind == 'temp' then return textureMap['node_' .. arg.index .. '_out'] end
+              if arg.kind == 'pipeline' and (arg.name == 'inputTex' or arg.name == 'inputColor') then return current.input or arg.name end
+              if textureArg(arg) then
+                if arg.name == 'none' then return nil else return 'global_' .. arg.name end
+              end
+            elseif type(arg) == 'string' then
+              if arg == 'none' then return nil else return resolveGlobal(arg) end
+            end
+            return nil
+          end
+          if createParticles then
+            currentParticleHeightTex = nil
+            currentParticleDiffuseTex = nil
+            currentParticleFieldActive = 0
+            currentParticleDiffuseActive = 0
+            pipelineUniforms.fieldActive = nil
+            pipelineUniforms.diffuseActive = nil
+            local heightResolved = inlineBoundInputs.heightTex or (step.args and step.args.heightTex ~= nil and resolveSurfaceArgVal(step.args.heightTex) or nil)
+            if heightResolved then currentParticleHeightTex = heightResolved; currentParticleFieldActive = 1 end
+            local diffuseResolved = inlineBoundInputs.diffuseTex or (step.args and step.args.diffuseTex ~= nil and resolveSurfaceArgVal(step.args.diffuseTex) or nil)
+            if diffuseResolved then currentParticleDiffuseTex = diffuseResolved; currentParticleDiffuseActive = 1 end
+          end
           local defines,defineOrder = {},{}
           local globalNames=ordered(effect.globals)
           table.sort(globalNames)
@@ -311,7 +501,7 @@ function M.expand(compilation, options)
             local spec = effect.textures[texName]
             local particle = particleTexture(texName) and particleId
             local global = starts(texName,'global_')
-            local id = global and (particle and texName .. '_' .. particleId or texName .. '_' .. globalScope(texName)) or nodeId .. '_' .. texName
+            local id = global and resolveGlobalTex(texName) or (localTexPrefix .. '_' .. texName)
             local resolved = clone(spec)
             for _, axis in ipairs({'width','height'}) do
               local dim = resolved[axis]
@@ -320,23 +510,18 @@ function M.expand(compilation, options)
                 if field then
                   local original = dim[field]
                   local scope = particle or chainId
-                  -- Node-local textures are private state; a global texture is private
-                  -- only when this instance is its sole user in the chain.
                   local isPrivateTex = not global or isPrivateGlobal(texName)
                   local scoped
-                  if original == 'volumeSize' then scoped = volumeSizeParam
+                  if original == 'volumeSize' then scoped = stepVolumeSizeParam
                   elseif field == 'param' and original == 'stateSize' and particleId and not global then scoped = original .. '_' .. particleId
+                  elseif stateKey and isPrivateTex and not (field == 'param' and dim.inherit) then
+                    scoped = original .. '_' .. stateKey
                   else
-                    -- The first node to size private state from a param keeps the
-                    -- legacy chain-scoped name; an inherited dimension always reads
-                    -- the scope's value and never claims its own.
                     local scopedParam = original .. '_' .. scope
                     if particle or (field == 'param' and dim.inherit) then scoped = scopedParam
                     else scoped = claimSizeParam(scopedParam, isPrivateTex) end
                   end
                   dim[field] = scoped
-                  -- An inherited dimension reads the scope's value and never writes this
-                  -- effect's own value over it.
                   if not (field == 'param' and dim.inherit) then scopedParams[original] = scoped end
                 end
               end
@@ -344,24 +529,74 @@ function M.expand(compilation, options)
             textureSpecs[id]=resolved
           end
           for _, texName in ipairs(ordered(effect.textures3d)) do
-            local id = starts(texName,'global_') and scopeChain(texName) or nodeId .. '_' .. texName
+            local id = starts(texName,'global_') and scopeChain(texName) or (localTexPrefix .. '_' .. texName)
             local spec=clone(effect.textures3d[texName]); spec.is3D=true; textureSpecs[id]=spec
           end
           if step.from ~= nil and step.from ~= NULL then current.input=textureMap['node_' .. step.from .. '_out'] end
+          local colorControlled = {}
+          local stepColorModeUniforms = {}
+          local function isParticleForwardedFlag(gName, uName)
+            return particleId ~= nil and ((gName == 'heightTex' and uName == 'fieldActive') or (gName == 'diffuseTex' and uName == 'diffuseActive'))
+          end
+          local function isExplicitSurfaceArg(paramName)
+            if inlineBoundInputs[paramName] ~= nil then return true end
+            if not step.args or step.args[paramName] == nil then return false end
+            local rawKw = step.rawKwargs
+            if rawKw and rawKw[paramName] ~= nil then return true end
+            if rawKw and effect.paramAliases then
+              for alias, canonical in pairs(effect.paramAliases) do
+                if canonical == paramName and rawKw[alias] ~= nil then return true end
+              end
+            end
+            local gDef = effect.globals and effect.globals[paramName]
+            local arg = step.args[paramName]
+            local defVal = gDef and gDef.default
+            if defVal == 'none' then
+              return not (arg == 'none' or (type(arg) == 'table' and arg.name == 'none'))
+            end
+            if defVal == 'inputTex' or defVal == 'inputColor' then
+              return not (arg == defVal or (type(arg) == 'table' and arg.kind == 'pipeline' and arg.name == defVal))
+            end
+            return true
+          end
+          local function shouldInheritParticleSurface(paramName)
+            return particleId ~= nil and not createParticles and
+              (paramName == 'heightTex' or paramName == 'diffuseTex') and
+              effect.globals and effect.globals[paramName] and effect.globals[paramName].type == 'surface' and
+              not isExplicitSurfaceArg(paramName)
+          end
           for _, argName in ipairs(ordered(effect.globals)) do
             local def=effect.globals[argName]
-            if def.uniform and def.default ~= nil and pipelineUniforms[def.uniform] == nil then
+            local resetOwnVolumeSize = def.uniform == 'volumeSize' and ownsVolumeSize
+            if def.uniform and def.default ~= nil and (resetOwnVolumeSize or pipelineUniforms[def.uniform] == nil) then
               pipelineUniforms[def.uniform] = def.type == 'member' and enumValue(def.default) or clone(def.default)
             end
-            if def.type == 'surface' and def.colorModeUniform and (not step.args or step.args[argName] == nil) then
-              pipelineUniforms[def.colorModeUniform] = def.default == 'none' and 0 or 1
+            if def.type == 'surface' and def.colorModeUniform then
+              if inlineBoundInputs[argName] ~= nil then
+                stepColorModeUniforms[def.colorModeUniform] = 1
+                if not isParticleForwardedFlag(argName, def.colorModeUniform) then pipelineUniforms[def.colorModeUniform] = 1 end
+                colorControlled[def.colorModeUniform] = true
+              elseif shouldInheritParticleSurface(argName) then
+                if argName == 'heightTex' and def.colorModeUniform == 'fieldActive' then
+                  stepColorModeUniforms.fieldActive = currentParticleFieldActive
+                  colorControlled.fieldActive = true
+                elseif argName == 'diffuseTex' and def.colorModeUniform == 'diffuseActive' then
+                  stepColorModeUniforms.diffuseActive = currentParticleDiffuseActive
+                  colorControlled.diffuseActive = true
+                end
+              elseif not step.args or step.args[argName] == nil then
+                local activeVal = def.default == 'none' and 0 or 1
+                stepColorModeUniforms[def.colorModeUniform] = activeVal
+                if not isParticleForwardedFlag(argName, def.colorModeUniform) then pipelineUniforms[def.colorModeUniform] = activeVal end
+              end
             end
           end
-          local colorControlled = {}
           for argName,arg in pairs(step.args or {}) do
             local globalDef=effect.globals and effect.globals[argName]
-            if textureArg(arg) and globalDef and globalDef.colorModeUniform then
-              pipelineUniforms[globalDef.colorModeUniform] = arg.name == 'none' and 0 or 1
+            if textureArg(arg) and globalDef and globalDef.colorModeUniform and not shouldInheritParticleSurface(argName) and inlineBoundInputs[argName] == nil then
+              local activeVal = arg.name == 'none' and 0 or 1
+              stepColorModeUniforms[globalDef.colorModeUniform] = activeVal
+              if not isParticleForwardedFlag(argName, globalDef.colorModeUniform) then pipelineUniforms[globalDef.colorModeUniform] = activeVal end
               colorControlled[globalDef.colorModeUniform]=true
             end
           end
@@ -369,7 +604,7 @@ function M.expand(compilation, options)
             if argName~='_id' and not textureArg(arg) then
               local globalDef=effect.globals and effect.globals[argName]
               local uniform=globalDef and globalDef.uniform or argName
-              if not colorControlled[uniform] and not (uniform=='volumeSize' and current.input3d and pipelineUniforms.volumeSize ~= nil) then
+              if not colorControlled[uniform] and not (uniform=='volumeSize' and inheritsUpstreamVolumeSize) then
                 pipelineUniforms[uniform]=clone(argumentValue(arg))
               end
             end
@@ -401,8 +636,9 @@ function M.expand(compilation, options)
               'workgroups','storageBuffers','storageTextures','name','type','clear','viewport','samplerTypes'}) do
               if passDef[field] ~= nil then pass[field]=clone(passDef[field]) else pass[field]=UNDEFINED end
             end
-            if current.input3d and pipelineUniforms.volumeSize ~= nil then pass.inheritsVolumeSize=true end
+            if current.input3d and pipelineUniforms.volumeSize ~= nil and not ownsVolumeSize then pass.inheritsVolumeSize=true end
             pass.uniforms=clone(pipelineUniforms)
+            for k, v in pairs(stepColorModeUniforms) do pass.uniforms[k] = v end
             if effect.globals then
               pass.uniformSpecs={}
               for _, argName in ipairs(ordered(effect.globals)) do
@@ -427,7 +663,7 @@ function M.expand(compilation, options)
                 local uniform=globalDef and globalDef.uniform or argName
                 local controlled=false
                 for _, def in pairs(effect.globals or {}) do if def.colorModeUniform==uniform then controlled=true end end
-                if not controlled and not (uniform=='volumeSize' and current.input3d and pipelineUniforms.volumeSize ~= nil) then
+                if not controlled and not (uniform=='volumeSize' and inheritsUpstreamVolumeSize) then
                   local value=clone(argumentValue(arg))
                   pass.uniforms[uniform]=value; pipelineUniforms[uniform]=value
                 end
@@ -471,8 +707,12 @@ function M.expand(compilation, options)
               elseif texRef=='feedback' or texRef=='selfTex' then
                 bound=plan.write and plan.write~=NULL and 'global_' .. plan.write.name or current.input or 'global_inputTex'
               elseif effect.externalTexture and texRef==effect.externalTexture then
-                bound=texRef .. '_step_' .. step.temp
+                bound = stateKey and (stateKey .. '_' .. texRef) or (texRef .. '_step_' .. step.temp)
                 if not mediaStepIds[bound] then mediaStepIds[bound]=true; mediaSteps[#mediaSteps+1]={textureId=bound,uniform=uniform,stepIndex=step.temp,effect=effectName} end
+              elseif inlineBoundInputs[texRef] ~= nil then
+                bound = inlineBoundInputs[texRef]
+              elseif shouldInheritParticleSurface(texRef) and ((texRef == 'heightTex' and currentParticleHeightTex) or (texRef == 'diffuseTex' and currentParticleDiffuseTex)) then
+                bound = texRef == 'heightTex' and currentParticleHeightTex or currentParticleDiffuseTex
               elseif step.args and step.args[texRef] ~= nil then
                 local arg=step.args[texRef]
                 if arg ~= NULL then
@@ -490,7 +730,7 @@ function M.expand(compilation, options)
                 else bound=default end
               elseif starts(texRef,'global_') then bound=scopeChain(texRef)
               elseif texRef=='outputTex' then bound=nodeId .. '_out'
-              else bound=nodeId .. '_' .. texRef end
+              else bound=localTexPrefix .. '_' .. texRef end
               if bound ~= nil then registry.set(pass.inputs,uniform,bound) end
             end
             for _, attachment in ipairs(ordered(passDef.outputs)) do
@@ -513,7 +753,7 @@ function M.expand(compilation, options)
               elseif texRef=='inputRgba' then id=current.rgba or nodeId .. '_inputRgba'
               elseif starts(texRef,'global_') then id=scopeChain(texRef)
               elseif starts(texRef,'feedback_') then id=texRef
-              else id=nodeId .. '_' .. texRef end
+              else id=localTexPrefix .. '_' .. texRef end
               registry.set(pass.outputs,attachment,id)
             end
             for original,scoped in pairs(scopedParams) do
@@ -525,7 +765,7 @@ function M.expand(compilation, options)
           current.input=textureMap[nodeId .. '_out']
           if effect.outputTex and not current.input then
             if effect.outputTex=='inputTex' then current.input=step.from~=NULL and textureMap['node_' .. step.from .. '_out'] or nil
-            else current.input=starts(effect.outputTex,'global_') and scopeChain(effect.outputTex) or nodeId .. '_' .. effect.outputTex end
+            else current.input=starts(effect.outputTex,'global_') and scopeChain(effect.outputTex) or (localTexPrefix .. '_' .. effect.outputTex) end
             textureMap[nodeId .. '_out']=current.input
           end
           for key,suffix in pairs({input3d='out3d',xyz='outXyz',vel='outVel',rgba='outRgba'}) do
@@ -536,7 +776,7 @@ function M.expand(compilation, options)
           for key,meta in pairs(outputs) do
             local named=effect[meta[1]]
             if named and not textureMap[nodeId .. '_' .. meta[2]] then
-              if named~=meta[3] then current[key]=starts(named,'global_') and scopeChain(named) or nodeId .. '_' .. named end
+              if named~=meta[3] then current[key]=starts(named,'global_') and scopeChain(named) or (localTexPrefix .. '_' .. named) end
               if current[key] then textureMap[nodeId .. '_' .. meta[2]]=current[key] end
             end
           end

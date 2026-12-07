@@ -451,7 +451,7 @@ function Renderer:setParameter(stepIndex,name,value)
    if explicit then change(pass,explicit,value);scopedNames[explicit]=true end
    for _,alias in ipairs(keys(pass.uniformAliases)) do if pass.uniformAliases[alias]==key and alias~=key then change(pass,alias,value) end end
    for _,scoped in ipairs(keys(pass.uniforms)) do
-    if scoped:sub(1,#key+1)==key..'_' and (scoped:match('_chain_%d+$') or scoped:match('_node_%d+$')) then
+    if scoped:sub(1,#key+1)==key..'_' and (scoped:match('_chain_%d+$') or scoped:match('_node_%d+$') or scoped:sub(#key+2,#key+4)=='id_') then
      change(pass,scoped,value);scopedNames[scoped]=true
     end
    end

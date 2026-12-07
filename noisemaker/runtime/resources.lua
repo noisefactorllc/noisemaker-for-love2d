@@ -86,7 +86,8 @@ end
 function M.isVolumeSizeUniform(key)
   return type(key)=='string' and (key=='volumeSize' or
     key:sub(1,#'volumeSize_chain_')=='volumeSize_chain_' or
-    key:sub(1,#'volumeSize_node_')=='volumeSize_node_')
+    key:sub(1,#'volumeSize_node_')=='volumeSize_node_' or
+    key:sub(1,#'volumeSize_id_')=='volumeSize_id_')
 end
 
 function M.clampGraphVolumes(graphValue,maxTextureSize)

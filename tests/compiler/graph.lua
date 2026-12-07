@@ -340,12 +340,10 @@ do
     assert(v.diagnostics[1].identifier == '[Number]', tostring(v.diagnostics[1].identifier))
   end
 
-  -- let-bound null against zero/negative min preserves null with zero diagnostics
+  -- 2.x discrete int parameter rejects non-finite let value with S016; float retains null
   do
     local v = compileStages('search synth\nlet x = 1 / 0\nnoise(speed: x).write(o0)\nrender(o0)')
-    local arg = v.plans[1].chain[1].args.speed
-    assert(type(arg) == 'table' and arg._varRef == 'x' and arg.value == values.NULL, 'let 1/0 speed')
-    assert(#v.diagnostics == 0, 'unexpected diagnostics for speed: ' .. tostring(v.diagnostics[1] and v.diagnostics[1].message))
+    assert(#v.diagnostics == 1 and v.diagnostics[1].code == 'S016', 'expected S016 for non-finite int speed')
   end
   do
     local v = compileStages('search synth, filter\nlet x = 1 / 0\nnoise().adjust(brightness: x).write(o0)\nrender(o0)')
@@ -354,35 +352,30 @@ do
     assert(#v.diagnostics == 0, 'unexpected diagnostics for brightness')
   end
 
-  -- Direct and let-bound compile-time define suffixes and negative-zero preservation/normalization
+  -- 2.x discrete int compile-time define (loopOffset): non-finite and |n| >= 2^24 fail S016; fractional values round to integer
   for _, case in ipairs({
-    { expr = '1 / 0', suffix = '__LOOP_OFFSET_Infinity__NOISE_TYPE_10', diags = 0 },
-    { expr = '-1 / 0', suffix = '__LOOP_OFFSET_-Infinity__NOISE_TYPE_10', diags = 0 },
-    { expr = '0 / 0', suffix = '__LOOP_OFFSET_NaN__NOISE_TYPE_10', diags = 1 },
-    { expr = '-0', suffix = '__LOOP_OFFSET_0__NOISE_TYPE_10', diags = 0, negZero = true },
-    { expr = '100000000000000000000', suffix = '__LOOP_OFFSET_100000000000000000000__NOISE_TYPE_10', diags = 0 },
-    { expr = '1000000000000000000000', suffix = '__LOOP_OFFSET_1e+21__NOISE_TYPE_10', diags = 0 },
-    { expr = '0.0000001', suffix = '__LOOP_OFFSET_1e-7__NOISE_TYPE_10', diags = 0 },
-    { expr = '0.000001', suffix = '__LOOP_OFFSET_0.000001__NOISE_TYPE_10', diags = 0 },
+    { expr = '1 / 0', suffix = '__LOOP_OFFSET_300__NOISE_TYPE_10', code = 'S016' },
+    { expr = '-1 / 0', suffix = '__LOOP_OFFSET_300__NOISE_TYPE_10', code = 'S016' },
+    { expr = '0 / 0', suffix = '__LOOP_OFFSET_300__NOISE_TYPE_10', code = 'S016' },
+    { expr = '-0', suffix = '__LOOP_OFFSET_0__NOISE_TYPE_10' },
+    { expr = '100000000000000000000', suffix = '__LOOP_OFFSET_300__NOISE_TYPE_10', code = 'S016' },
+    { expr = '1000000000000000000000', suffix = '__LOOP_OFFSET_300__NOISE_TYPE_10', code = 'S016' },
+    { expr = '0.0000001', suffix = '__LOOP_OFFSET_0__NOISE_TYPE_10' },
+    { expr = '0.000001', suffix = '__LOOP_OFFSET_0__NOISE_TYPE_10' },
   }) do
     local v, e = compileStages('search synth\nnoise(loopOffset: ' .. case.expr .. ').write(o0)\nrender(o0)')
-    assert(#v.diagnostics == case.diags, 'diag count for loopOffset ' .. case.expr)
-    assert(e.passes[1].program == 'node_0_noise' .. case.suffix, 'program mismatch for ' .. case.expr .. ': ' .. tostring(e.passes[1].program))
-    if case.negZero then
-      assert(isNegZero(v.plans[1].chain[1].args.loopOffset), 'direct -0 loopOffset should retain -0 in plan')
+    if case.code then
+      assert(#v.diagnostics == 1 and v.diagnostics[1].code == case.code, 'expected ' .. case.code .. ' for loopOffset ' .. case.expr)
+    else
+      assert(#v.diagnostics == 0, 'unexpected diag for loopOffset ' .. case.expr)
     end
+    assert(e.passes[1].program == 'node_0_noise' .. case.suffix, 'program mismatch for ' .. case.expr .. ': ' .. tostring(e.passes[1].program))
     local encoded = json.encode(e)
     assert(json.decode(encoded))
-    if case.negZero then
-      assert(json.encode(e.passes[1].uniforms):find('"loopOffset":0', 1, true) and not json.encode(e.passes[1].uniforms):find('"loopOffset":-0', 1, true), 'json.encode must format -0 as 0')
-    end
   end
   do
-    local v, e = compileStages('search synth\nlet x = 1 / 0\nnoise(loopOffset: x).write(o0)\nrender(o0)')
-    assert(#v.diagnostics == 0)
-    assert(v.plans[1].chain[1].args.loopOffset.value == values.NULL)
-    assert(e.passes[1].program == 'node_0_noise__NOISE_TYPE_10', tostring(e.passes[1].program))
-    assert(json.decode(json.encode(e)))
+    local v = compileStages('search synth\nlet x = 1 / 0\nnoise(loopOffset: x).write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 1 and v.diagnostics[1].code == 'S016')
   end
   do
     local v, e = compileStages('search synth\nlet x = -0\nnoise(loopOffset: x).write(o0)\nrender(o0)')
@@ -429,10 +422,10 @@ do
     assert(v1.plans[1].cond == false and v2.plans[1].cond == false, 'non-finite if condition must clone to null/false')
   end
   do
-    local negMul = compileStages('search synth\nnoise(loopOffset: 0 * -1).write(o0)\nrender(o0)')
-    local dblNeg = compileStages('search synth\nnoise(loopOffset: -(-0)).write(o0)\nrender(o0)')
-    assert(isNegZero(negMul.plans[1].chain[1].args.loopOffset), '0 * -1 should retain -0 in plan')
-    assert(not isNegZero(dblNeg.plans[1].chain[1].args.loopOffset), '-(-0) should normalize to +0 in plan')
+    local negMul = compileStages('search synth, filter\nnoise().adjust(brightness: 0 * -1).write(o0)\nrender(o0)')
+    local dblNeg = compileStages('search synth, filter\nnoise().adjust(brightness: -(-0)).write(o0)\nrender(o0)')
+    assert(isNegZero(negMul.plans[1].chain[2].args.brightness), '0 * -1 should retain -0 on float param')
+    assert(not isNegZero(dblNeg.plans[1].chain[2].args.brightness), '-(-0) should normalize to +0 on float param')
   end
   assert(json.encode({ a = 1 / 0, b = -1 / 0, c = 0 / 0, d = tonumber('-0') }) == '{"a":null,"b":null,"c":null,"d":0}')
 end

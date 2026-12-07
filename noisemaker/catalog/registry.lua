@@ -97,6 +97,22 @@ function M.registerEffect(name, definition)
   if definition.paramAliases~=nil then
     return nil,{{stage='registration',severity='error',code='ERR_PORTABLE_DEFINITION',message='paramAliases is no longer supported'}}
   end
+  if type(definition)=='table' and definition.format=='noisemaker-portable-effect' and type(definition.passes)=='table' and #definition.passes==0 and next(definition.passes)~=nil then
+    local normalized={}
+    for key,value in pairs(definition) do normalized[key]=value end
+    local passArray={}
+    for _,passName in ipairs(M.keys(definition.passes)) do
+      local pass=definition.passes[passName]
+      if type(pass)=='table' then
+        local copyPass={}
+        for k,v in pairs(pass) do copyPass[k]=v end
+        if copyPass.name==nil then copyPass.name=passName end
+        passArray[#passArray+1]=copyPass
+      end
+    end
+    normalized.passes=passArray
+    definition=normalized
+  end
   for _,pass in ipairs(definition.passes or {}) do
     local shaders=definition.shaders and definition.shaders[pass.program]
     if not shaders or not (type(shaders.glsl)=='string' and shaders.glsl~='' or

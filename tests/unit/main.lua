@@ -7,6 +7,7 @@ local ok, err = xpcall(function()
   dofile(root .. '/tests/catalog.lua')
   dofile(root .. '/tests/paths.lua')
   dofile(root .. '/tests/runtime/cpu.lua')
+  dofile(root .. '/tests/contracts_2x.lua')
 end, debug.traceback)
 if not ok then io.stderr:write(tostring(err) .. '\n') end
 os.exit(ok and 0 or 1)

@@ -15,16 +15,17 @@ function sha256(bytes) {
 }
 
 function sourcePaths(root) {
-  const base = join(root, 'shaders/effects')
   const paths = []
   function visit(dir) {
+    if (!existsSync(dir)) return
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = join(dir, entry.name)
       if (entry.isDirectory()) visit(path)
       else if (entry.isFile()) paths.push(relative(root, path).split(sep).join('/'))
     }
   }
-  visit(base)
+  visit(join(root, 'shaders/effects'))
+  visit(join(root, 'shaders/shared'))
   return paths.sort()
 }
 
@@ -145,7 +146,18 @@ export function rejectUnexpected(effectId, features) {
 
 async function buildCatalog(root, lock) {
   const paths = sourcePaths(root)
-  const definitionPaths = paths.filter(path => path.endsWith('/definition.js'))
+  const definitionPathsById = new Map()
+  for (const path of paths) {
+    if (!path.startsWith('shaders/effects/')) continue
+    if (path.endsWith('/definition.json')) {
+      const id = path.slice('shaders/effects/'.length, -'/definition.json'.length)
+      definitionPathsById.set(id, path)
+    } else if (path.endsWith('/definition.js')) {
+      const id = path.slice('shaders/effects/'.length, -'/definition.js'.length)
+      if (!definitionPathsById.has(id)) definitionPathsById.set(id, path)
+    }
+  }
+  const definitionPaths = [...definitionPathsById.values()].sort()
   const shaderPaths = paths.filter(path => shaderExtensions.has(extname(path)) || nativeComputeExtensions.has(extname(path)))
   const definitions = {}
   const effects = {}
@@ -153,21 +165,33 @@ async function buildCatalog(root, lock) {
   const shaderCounts = { frag: 0, glsl: 0, vert: 0 }
 
   for (const path of definitionPaths) {
-    const id = path.slice('shaders/effects/'.length, -'/definition.js'.length)
+    const isJson = path.endsWith('/definition.json')
+    const suffix = isJson ? '/definition.json' : '/definition.js'
+    const id = path.slice('shaders/effects/'.length, -suffix.length)
     if (id.split('/').length !== 2) throw new Error(`unexpected definition path: ${path}`)
-    const exported = (await import(pathToFileURL(join(root, path)).href)).default
-    if (!exported) throw new Error(`${id}: missing default definition export`)
-    const instance = typeof exported === 'function' ? new exported() : exported
-    if (!instance || typeof instance !== 'object') throw new Error(`${id}: invalid definition export`)
-    if (Object.getOwnPropertySymbols(instance).length || Object.getOwnPropertyNames(instance).length !== Object.keys(instance).length) {
-      throw new Error(`${id}: non-enumerable or symbol definition fields cannot be imported`)
-    }
-    const methods = lifecycleMethods(instance)
-    // Runtime hooks are source-bound and explicitly identified; the importer
-    // transfers own data only. A Lua runtime must port these methods separately.
-    const data = Object.fromEntries(Object.entries(instance).filter(([, value]) => typeof value !== 'function'))
-    for (const [key, value] of Object.entries(instance)) {
-      if (typeof value === 'function' && !methods.includes(key)) methods.push(key)
+    let data
+    let methods = []
+    if (isJson) {
+      data = JSON.parse(readFileSync(join(root, path), 'utf8'))
+      if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(`${id}: invalid JSON definition`)
+      if (data.passes && !Array.isArray(data.passes) && typeof data.passes === 'object') {
+        data.passes = Object.entries(data.passes).map(([name, pass]) => (pass && typeof pass === 'object' && pass.name == null ? { name, ...pass } : pass))
+      }
+    } else {
+      const exported = (await import(pathToFileURL(join(root, path)).href)).default
+      if (!exported) throw new Error(`${id}: missing default definition export`)
+      const instance = typeof exported === 'function' ? new exported() : exported
+      if (!instance || typeof instance !== 'object') throw new Error(`${id}: invalid definition export`)
+      if (Object.getOwnPropertySymbols(instance).length || Object.getOwnPropertyNames(instance).length !== Object.keys(instance).length) {
+        throw new Error(`${id}: non-enumerable or symbol definition fields cannot be imported`)
+      }
+      methods = lifecycleMethods(instance)
+      // Runtime hooks are source-bound and explicitly identified; the importer
+      // transfers own data only. A Lua runtime must port these methods separately.
+      data = Object.fromEntries(Object.entries(instance).filter(([, value]) => typeof value !== 'function'))
+      for (const [key, value] of Object.entries(instance)) {
+        if (typeof value === 'function' && !methods.includes(key)) methods.push(key)
+      }
     }
     requireData(data, id)
     definitions[id] = data
@@ -183,8 +207,9 @@ async function buildCatalog(root, lock) {
   }
 
   for (const path of shaderPaths) {
-    const id = path.slice('shaders/effects/'.length).split('/').slice(0, 2).join('/')
-    const owner = effects[id] ? id : null
+    const isShared = path.startsWith('shaders/shared/')
+    const id = isShared ? null : path.slice('shaders/effects/'.length).split('/').slice(0, 2).join('/')
+    const owner = id && effects[id] ? id : null
     const extension = extname(path)
     if (extension in { '.comp': true, '.compute': true }) throw new Error(`${path}: native compute shader source is unsupported`)
     const bytes = readFileSync(join(root, path))
@@ -193,7 +218,7 @@ async function buildCatalog(root, lock) {
     if (effect) {
       for (const [feature, present] of Object.entries(features)) if (present) effect.features[feature] = true
       effect.sources.push(path)
-    } else if (Object.values(features).some(Boolean)) {
+    } else if (!isShared && Object.values(features).some(Boolean)) {
       throw new Error(`${path}: unowned shader has a catalog capability requirement`)
     }
     sources.push({ path, effect: owner, extension: extension.slice(1), bytes: bytes.length, sha256: sha256(bytes) })
