@@ -67,9 +67,54 @@ local descriptorFields = {
   Midi={'channel','mode','min','max','sensitivity','name','id','cc','nrpn','zone','members'},
   Audio={'band','min','max','channel','name','id'},
 }
-local function substituteSymbol(node, symbols, diagnostic, resolving)
+local function arraycopy(value)
+  local result = {}
+  for i, item in ipairs(value or {}) do result[i] = copy(item) end
+  return result
+end
+
+local function inResolving(resolving, name)
+  for _, item in ipairs(resolving or {}) do
+    if item == name then return true end
+  end
+  return false
+end
+
+-- A call to a name that a let bound to an effect name or a partial application takes the
+-- bound value, as upstream does: a bare alias resolves through the search namespaces, and a
+-- partial keeps its own arguments and keywords ahead of the call's.
+local function resolveCallAlias(call, symbols, resolveName)
+  local saved = symbols[call.name]
+  if not saved then return call, false end
+  if saved.type == 'Ident' then
+    if resolveName({name=saved.name}) then
+      call.name = saved.name
+      if not call.namespace and saved.namespace then call.namespace = copy(saved.namespace) end
+    end
+    return call, false
+  end
+  if saved.type == 'Call' then
+    local hasBoundKeyword = false
+    for key in pairs(saved.kwargs or {}) do if key ~= '_skip' and key ~= '_id' then hasBoundKeyword = true end end
+    call.colorSplatLimit = hasBoundKeyword and (saved.colorSplatLimit or #(saved.args or {})) or math.huge
+    call.loc = call.loc or saved.loc
+    call.name = saved.name
+    local args = arraycopy(saved.args)
+    for _, arg in ipairs(call.args or {}) do args[#args+1] = arg end
+    call.args = args
+    local kwargs = copy(saved.kwargs or {})
+    for key, value in pairs(call.kwargs or {}) do kwargs[key] = value end
+    call.kwargs = kwargs
+    if not call.namespace and saved.namespace then call.namespace = copy(saved.namespace) end
+    return call, true
+  end
+  return call, false
+end
+
+local function substituteSymbol(node, symbols, diagnostic, resolving, resolveName, expanding)
   if type(node) ~= 'table' or node == NULL then return node end
   resolving = resolving or {}
+  expanding = expanding or {}
   if node.type == 'Ident' then
     for i, name in ipairs(resolving) do
       if name == node.name then
@@ -84,20 +129,31 @@ local function substituteSymbol(node, symbols, diagnostic, resolving)
     local stack={}
     for i,name in ipairs(resolving) do stack[i]=name end
     stack[#stack+1]=node.name
-    local result=substituteSymbol(jsonClone(symbols[node.name]),symbols,diagnostic,stack)
+    local nextExpanding={}
+    for i,name in ipairs(expanding) do nextExpanding[i]=name end
+    nextExpanding[#nextExpanding+1]=node.name
+    local result=substituteSymbol(jsonClone(symbols[node.name]),symbols,diagnostic,stack,resolveName,nextExpanding)
     if type(result)=='table' and result~=NULL then result._varRef=node._varRef or node.name end
     return result
   end
   local fields=descriptorFields[node.type]
   if fields then
     local result=copy(node)
-    for _,key in ipairs(fields) do result[key]=substituteSymbol(node[key],symbols,diagnostic,resolving) end
+    for _,key in ipairs(fields) do result[key]=substituteSymbol(node[key],symbols,diagnostic,resolving,resolveName,expanding) end
+    return result
+  end
+  if node.type=='Chain' then
+    local result=copy(node)
+    for i,entry in ipairs(node.chain or {}) do result.chain[i]=substituteSymbol(entry,symbols,diagnostic,resolving,resolveName,expanding) end
     return result
   end
   if node.type=='Call' then
     local result=copy(node)
-    for i,arg in ipairs(node.args or {}) do result.args[i]=substituteSymbol(arg,symbols,diagnostic,resolving) end
-    for key,arg in pairs(node.kwargs or {}) do result.kwargs[key]=substituteSymbol(arg,symbols,diagnostic,resolving) end
+    for i,arg in ipairs(node.args or {}) do result.args[i]=substituteSymbol(arg,symbols,diagnostic,resolving,resolveName,expanding) end
+    for key,arg in pairs(node.kwargs or {}) do result.kwargs[key]=substituteSymbol(arg,symbols,diagnostic,resolving,resolveName,expanding) end
+    if resolveName and not inResolving(expanding, result.name) then
+      result = resolveCallAlias(result, symbols, resolveName)
+    end
     return result
   end
   return node
@@ -107,12 +163,6 @@ end
 local function toBoolean(value)
   if type(value) == 'number' then return value ~= 0 end
   return values.truthy(value)
-end
-
-local function arraycopy(value)
-  local result = {}
-  for i, item in ipairs(value or {}) do result[i] = copy(item) end
-  return result
 end
 
 local function toSurface(node)
@@ -366,8 +416,20 @@ function M.validate(ast)
     if name then item.identifier = tostring(name) end
     diagnostics[#diagnostics+1] = item
   end
+  local function resolveName(call)
+    local order = call.namespace and call.namespace.searchOrder or searchOrder
+    if call.namespace and call.namespace.resolved then
+      local candidate = call.namespace.resolved .. '.' .. call.name
+      if registry.getEffect(candidate) then return candidate end
+    end
+    for _, namespace in ipairs(order or {}) do
+      local candidate = namespace .. '.' .. call.name
+      if registry.getEffect(candidate) then return candidate end
+    end
+    return nil
+  end
   local function declareVar(declaration)
-    local expr = substituteSymbol(jsonClone(declaration.expr), symbols, diagnostic, {declaration.name})
+    local expr = substituteSymbol(jsonClone(declaration.expr), symbols, diagnostic, {declaration.name}, resolveName)
     if not expr or expr == NULL or expr.type == 'Ident' and (expr.name == 'null' or expr.name == 'undefined') then
       diagnostic('S004',declaration)
     elseif expr.type=='Member' then
@@ -404,18 +466,6 @@ function M.validate(ast)
       return
     end
     for _, key in ipairs(values.keys(node)) do reportReadsBeforeLet(node[key]) end
-  end
-  local function resolveName(call)
-    local order = call.namespace and call.namespace.searchOrder or searchOrder
-    if call.namespace and call.namespace.resolved then
-      local candidate = call.namespace.resolved .. '.' .. call.name
-      if registry.getEffect(candidate) then return candidate end
-    end
-    for _, namespace in ipairs(order or {}) do
-      local candidate = namespace .. '.' .. call.name
-      if registry.getEffect(candidate) then return candidate end
-    end
-    return nil
   end
   local function processStatement(stmt,nested,input)
     local chain = {}
@@ -472,23 +522,7 @@ function M.validate(ast)
           add('_subchain_end',copy(args),current,true)
         end
       elseif original.type == 'Call' then
-        local call = copy(original)
-        local merged = false
-        if symbols[call.name] and symbols[call.name].type == 'Call' then
-          merged = true
-          local saved = symbols[call.name]
-          local hasBoundKeyword=false
-          for key in pairs(saved.kwargs or {}) do if key~='_skip' and key~='_id' then hasBoundKeyword=true end end
-          call.colorSplatLimit=hasBoundKeyword and (saved.colorSplatLimit or #(saved.args or {})) or math.huge
-          call.loc=call.loc or saved.loc
-          call.name = saved.name
-          local args = arraycopy(saved.args)
-          for _, arg in ipairs(call.args or {}) do args[#args+1] = arg end
-          call.args = args
-          local kwargs = copy(saved.kwargs or {})
-          for key,value in pairs(call.kwargs or {}) do kwargs[key] = value end
-          call.kwargs = kwargs
-        end
+        local call, merged = resolveCallAlias(copy(original), symbols, resolveName)
         local name = resolveName(call)
         if not name then diagnostic('S001',original,"Unknown effect: '" .. call.name .. "'")
         else
@@ -539,7 +573,7 @@ function M.validate(ast)
                 local positional=substituteSymbol((call.args or {})[i],symbols,diagnostic)
                 if positional and positional.type=='Color' then splatValues={r=positional.value[1],g=positional.value[2],b=positional.value[3]} end
               end
-              node=substituteSymbol(node,symbols,diagnostic)
+              node=substituteSymbol(node,symbols,diagnostic,nil,resolveName)
               local value, source
               local badChain=false
               if node and node.type=='Chain' then
