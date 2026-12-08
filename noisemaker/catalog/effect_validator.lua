@@ -24,6 +24,9 @@ local topKeys=set{'format','version','name','namespace','func','description','ta
 local cooperatingRoles=set{'owner','writer','reader','reader-writer','host-filled'}
 local tilingModes=set{'exact','overlap','none'}
 local loopLevels=set{'noise','exact'}
+local radiusPxKeys=set{'px','renderScale'}
+local radiusParamKeys=set{'param','scale','add','min','max','abs','renderScale'}
+local radiusCombineKeys=set{'max','sum','prod'}
 local pipelineInputs=set{'inputTex','inputTex3d','inputGeo','inputXyz','inputVel','inputRgba','noise','midiNoteGrid','feedback','selfTex','outputTex','none'}
 local pipelineOutputs=set{'outputTex','outputTex3d','outputXyz','outputVel','outputRgba'}
 local dimensionWords=set{'screen','auto','input','resolution'}
@@ -541,6 +544,138 @@ local function validatePass(source,pass,index,errors,context)
   end
 end
 
+local function validateSamplingRadius(spec, globalsMap, basePath, depth, errors)
+  if depth > 8 then
+    add(errors, basePath .. ' exceeds maximum nesting depth')
+    return
+  end
+  if type(spec) == 'number' then
+    if not finite(spec) or spec < 0 then
+      add(errors, basePath .. ' must be a non-negative finite number')
+    end
+    return
+  end
+  if not object(spec) then
+    add(errors, basePath .. ' must be a non-negative number or a radius expression object')
+    return
+  end
+  local specKeys = keys(spec)
+  if #specKeys == 0 then
+    add(errors, basePath .. ' must not be empty')
+    return
+  end
+  local hasPx = spec.px ~= nil
+  local hasParam = spec.param ~= nil
+  local combineKey = nil
+  if not hasPx and not hasParam then
+    for _, k in ipairs(specKeys) do
+      if radiusCombineKeys[k] then
+        combineKey = k
+        break
+      end
+    end
+  end
+  local formCount = (hasPx and 1 or 0) + (hasParam and 1 or 0) + (combineKey and 1 or 0)
+  if formCount ~= 1 then
+    add(errors, basePath .. ' must specify exactly one of px, param, max, sum, or prod')
+    return
+  end
+  if hasPx then
+    for _, k in ipairs(specKeys) do
+      if not radiusPxKeys[k] then
+        add(errors, basePath .. '.' .. k .. ' is not a recognized pixel-radius field')
+      end
+    end
+    if not finite(spec.px) or spec.px < 0 then
+      add(errors, basePath .. '.px must be a non-negative finite number')
+    end
+    if spec.renderScale ~= nil and type(spec.renderScale) ~= 'boolean' then
+      add(errors, basePath .. '.renderScale must be a boolean')
+    end
+    return
+  end
+  if hasParam then
+    for _, k in ipairs(specKeys) do
+      if not radiusParamKeys[k] then
+        add(errors, basePath .. '.' .. k .. ' is not a recognized parameter-radius field')
+      end
+    end
+    if not nonempty(spec.param) then
+      add(errors, basePath .. '.param must be a non-empty parameter name')
+    elseif object(globalsMap) and globalsMap[spec.param] == nil then
+      add(errors, basePath .. ".param names '" .. spec.param .. "', which is not declared in globals")
+    end
+    for _, numKey in ipairs({'scale', 'add', 'min', 'max'}) do
+      if spec[numKey] ~= nil and not finite(spec[numKey]) then
+        add(errors, basePath .. '.' .. numKey .. ' must be a finite number')
+      end
+    end
+    if finite(spec.min) and spec.min < 0 then
+      add(errors, basePath .. '.min must be non-negative')
+    end
+    if finite(spec.max) and spec.max < 0 then
+      add(errors, basePath .. '.max must be non-negative')
+    end
+    if finite(spec.min) and finite(spec.max) and spec.min > spec.max then
+      add(errors, basePath .. '.min (' .. tostring(spec.min) .. ') must not exceed max (' .. tostring(spec.max) .. ')')
+    end
+    for _, boolKey in ipairs({'abs', 'renderScale'}) do
+      if spec[boolKey] ~= nil and type(spec[boolKey]) ~= 'boolean' then
+        add(errors, basePath .. '.' .. boolKey .. ' must be a boolean')
+      end
+    end
+    return
+  end
+  for _, k in ipairs(specKeys) do
+    if k ~= combineKey then
+      add(errors, basePath .. '.' .. k .. " is not allowed alongside '" .. combineKey .. "'")
+    end
+  end
+  local items = spec[combineKey]
+  if not isArray(items) or #items == 0 then
+    add(errors, basePath .. '.' .. combineKey .. ' must be a non-empty array of radius expressions')
+    return
+  end
+  for i, item in ipairs(items) do
+    validateSamplingRadius(item, globalsMap, basePath .. '.' .. combineKey .. '.' .. (i - 1), depth + 1, errors)
+  end
+end
+
+local function validateTilingDeclaration(def, errors)
+  local tiling = def.tiling
+  local reason = def.tilingReason
+  local radius = def.samplingRadius
+  if tiling == nil then
+    if reason ~= nil then add(errors, 'tilingReason requires tiling: "none"') end
+    if radius ~= nil then add(errors, 'samplingRadius requires a tiling declaration') end
+    return
+  end
+  if type(tiling) ~= 'string' or not tilingModes[tiling] then
+    add(errors, "Invalid \"tiling\": expected 'exact', 'overlap', or 'none'")
+    return
+  end
+  if tiling == 'exact' then
+    if reason ~= nil then add(errors, 'tilingReason is only allowed when tiling is "none"') end
+    if radius ~= nil and (not finite(radius) or radius ~= 0) then
+      add(errors, 'samplingRadius must be 0 or omitted when tiling is "exact"')
+    end
+  elseif tiling == 'overlap' then
+    if reason ~= nil then add(errors, 'tilingReason is only allowed when tiling is "none"') end
+    if radius == nil then
+      add(errors, 'samplingRadius is required when tiling is "overlap"')
+    else
+      validateSamplingRadius(radius, def.globals, 'samplingRadius', 0, errors)
+    end
+  elseif tiling == 'none' then
+    if type(reason) ~= 'string' or reason:match('^%s*$') ~= nil then
+      add(errors, 'tilingReason must be a non-empty string when tiling is "none"')
+    end
+    if radius ~= nil then
+      add(errors, 'samplingRadius must be omitted when tiling is "none"')
+    end
+  end
+end
+
 function M.validateEffectDefinition(def)
   local errors={}
   if def==nil or def==NULL then return {'Effect definition is null or undefined'} end
@@ -564,9 +699,7 @@ function M.validateEffectDefinition(def)
       add(errors,'Invalid portable effect "version": expected integer 2')
     end
   end
-  if def.tiling~=nil and not tilingModes[def.tiling] then
-    add(errors,"Invalid \"tiling\": expected 'exact', 'overlap', or 'none'")
-  end
+  validateTilingDeclaration(def, errors)
   if def.loopLevel~=nil and not loopLevels[def.loopLevel] then
     add(errors,"Invalid \"loopLevel\": expected 'noise' or 'exact'")
   end

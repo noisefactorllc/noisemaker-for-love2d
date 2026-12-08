@@ -490,6 +490,7 @@ do
     namespace = 'user',
     func = 'globalMeta',
     tiling = 'overlap',
+    samplingRadius = 1,
     loopLevel = 'noise',
     globals = {
       mode = { type = 'int', default = 0, choices = { a = 0, b = 1 }, displayOrder = { 'a', 'b' }, uniform = 'mode' },
@@ -498,7 +499,39 @@ do
     },
     passes = { { name = 'main', program = 'main', inputs = {}, outputs = { fragColor = 'outputTex' } } },
   })
-  assert(#v2Errs == 0, '2.x global metadata (displayOrder, inheritsSeed, unset, tiling=overlap, loopLevel=noise) validates cleanly: ' .. table.concat(v2Errs, '; '))
+  assert(#v2Errs == 0, '2.x global metadata (displayOrder, inheritsSeed, unset, tiling=overlap+samplingRadius, loopLevel=noise) validates cleanly: ' .. table.concat(v2Errs, '; '))
+
+  local v2OverlapExprErrs = effValidator.validateEffectDefinition({
+    format = 'noisemaker-portable-effect',
+    version = 2,
+    name = 'OverlapExpr',
+    namespace = 'user',
+    func = 'overlapExpr',
+    tiling = 'overlap',
+    samplingRadius = {
+      max = {
+        { px = 4, renderScale = true },
+        { param = 'radius', scale = 1.5, add = 1, min = 0, max = 16, abs = true, renderScale = true },
+        { sum = { { px = 1 }, { prod = { { param = 'radius' }, { px = 2 } } } } },
+      },
+    },
+    loopLevel = 'noise',
+    globals = { radius = { type = 'float', default = 2 } },
+    passes = { { name = 'main', program = 'main', inputs = {}, outputs = { fragColor = 'outputTex' } } },
+  })
+  assert(#v2OverlapExprErrs == 0, 'tiling=overlap with expression samplingRadius validates cleanly: ' .. table.concat(v2OverlapExprErrs, '; '))
+
+  local v2TilingNoneErrs = effValidator.validateEffectDefinition({
+    format = 'noisemaker-portable-effect',
+    version = 2,
+    name = 'TilingNone',
+    namespace = 'user',
+    func = 'tilingNone',
+    tiling = 'none',
+    tilingReason = 'reads frame history',
+    passes = { { name = 'main', program = 'main', inputs = {}, outputs = { fragColor = 'outputTex' } } },
+  })
+  assert(#v2TilingNoneErrs == 0, 'tiling=none with tilingReason validates cleanly: ' .. table.concat(v2TilingNoneErrs, '; '))
 
   -- Portable format requires version 2 strictly; legacy definition without format admits arbitrary version.
   local v1PortableErrs = effValidator.validateEffectDefinition({
@@ -520,17 +553,35 @@ do
   })
   assert(#legacyNoFmtErrs == 0, 'Legacy definition without format admits version 1: ' .. table.concat(legacyNoFmtErrs, '; '))
 
-  for _, badTiling in ipairs({ 'tileable', 'approximate' }) do
-    local badTilingErrs = effValidator.validateEffectDefinition({
+  local badTilingCases = {
+    { label = 'tiling=tileable', extra = { tiling = 'tileable' } },
+    { label = 'tiling=approximate', extra = { tiling = 'approximate' } },
+    { label = 'overlap missing samplingRadius', extra = { tiling = 'overlap', loopLevel = 'noise' } },
+    { label = 'overlap with tilingReason', extra = { tiling = 'overlap', samplingRadius = 1, tilingReason = 'not allowed' } },
+    { label = 'overlap negative samplingRadius', extra = { tiling = 'overlap', samplingRadius = -1 } },
+    { label = 'overlap empty samplingRadius', extra = { tiling = 'overlap', samplingRadius = {} } },
+    { label = 'overlap mixed px/param', extra = { tiling = 'overlap', globals = { r = { type = 'float', default = 1 } }, samplingRadius = { px = 2, param = 'r' } } },
+    { label = 'overlap unknown param', extra = { tiling = 'overlap', globals = { r = { type = 'float', default = 1 } }, samplingRadius = { param = 'missing' } } },
+    { label = 'overlap min>max', extra = { tiling = 'overlap', globals = { r = { type = 'float', default = 1 } }, samplingRadius = { param = 'r', min = 5, max = 2 } } },
+    { label = 'overlap empty combine array', extra = { tiling = 'overlap', samplingRadius = { max = {} } } },
+    { label = 'exact non-zero samplingRadius', extra = { tiling = 'exact', samplingRadius = 2 } },
+    { label = 'exact with tilingReason', extra = { tiling = 'exact', tilingReason = 'nope' } },
+    { label = 'none missing tilingReason', extra = { tiling = 'none' } },
+    { label = 'none with samplingRadius', extra = { tiling = 'none', tilingReason = 'stateful', samplingRadius = 1 } },
+    { label = 'samplingRadius without tiling', extra = { samplingRadius = 1 } },
+  }
+  for _, tc in ipairs(badTilingCases) do
+    local d = {
       format = 'noisemaker-portable-effect',
       version = 2,
       name = 'BadTiling',
       namespace = 'user',
       func = 'badTiling',
-      tiling = badTiling,
       passes = { { name = 'main', program = 'main', inputs = {}, outputs = { fragColor = 'outputTex' } } },
-    })
-    assert(#badTilingErrs > 0, 'Invalid tiling mode ' .. badTiling .. ' must be refused')
+    }
+    for k, v in pairs(tc.extra) do d[k] = v end
+    local badTilingErrs = effValidator.validateEffectDefinition(d)
+    assert(#badTilingErrs > 0, 'Invalid tiling case (' .. tc.label .. ') must be refused')
   end
   for _, badLoop in ipairs({ 'approximate', 'none', 'frame' }) do
     local badLoopErrs = effValidator.validateEffectDefinition({
