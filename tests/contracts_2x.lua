@@ -489,8 +489,8 @@ do
     name = 'GlobalMeta',
     namespace = 'user',
     func = 'globalMeta',
-    tiling = 'exact',
-    loopLevel = 'approximate',
+    tiling = 'overlap',
+    loopLevel = 'noise',
     globals = {
       mode = { type = 'int', default = 0, choices = { a = 0, b = 1 }, displayOrder = { 'a', 'b' }, uniform = 'mode' },
       seed = { type = 'int', default = 1, min = 1, max = 100, inheritsSeed = true, uniform = 'seed' },
@@ -498,7 +498,7 @@ do
     },
     passes = { { name = 'main', program = 'main', inputs = {}, outputs = { fragColor = 'outputTex' } } },
   })
-  assert(#v2Errs == 0, '2.x global metadata (displayOrder, inheritsSeed, unset, tiling, loopLevel) validates cleanly: ' .. table.concat(v2Errs, '; '))
+  assert(#v2Errs == 0, '2.x global metadata (displayOrder, inheritsSeed, unset, tiling=overlap, loopLevel=noise) validates cleanly: ' .. table.concat(v2Errs, '; '))
 
   -- Portable format requires version 2 strictly; legacy definition without format admits arbitrary version.
   local v1PortableErrs = effValidator.validateEffectDefinition({
@@ -520,16 +520,30 @@ do
   })
   assert(#legacyNoFmtErrs == 0, 'Legacy definition without format admits version 1: ' .. table.concat(legacyNoFmtErrs, '; '))
 
-  local badTilingErrs = effValidator.validateEffectDefinition({
-    format = 'noisemaker-portable-effect',
-    version = 2,
-    name = 'BadTiling',
-    namespace = 'user',
-    func = 'badTiling',
-    tiling = 'tileable',
-    passes = { { name = 'main', program = 'main', inputs = {}, outputs = { fragColor = 'outputTex' } } },
-  })
-  assert(#badTilingErrs > 0, 'Invalid tiling mode must be refused')
+  for _, badTiling in ipairs({ 'tileable', 'approximate' }) do
+    local badTilingErrs = effValidator.validateEffectDefinition({
+      format = 'noisemaker-portable-effect',
+      version = 2,
+      name = 'BadTiling',
+      namespace = 'user',
+      func = 'badTiling',
+      tiling = badTiling,
+      passes = { { name = 'main', program = 'main', inputs = {}, outputs = { fragColor = 'outputTex' } } },
+    })
+    assert(#badTilingErrs > 0, 'Invalid tiling mode ' .. badTiling .. ' must be refused')
+  end
+  for _, badLoop in ipairs({ 'approximate', 'none', 'frame' }) do
+    local badLoopErrs = effValidator.validateEffectDefinition({
+      format = 'noisemaker-portable-effect',
+      version = 2,
+      name = 'BadLoop',
+      namespace = 'user',
+      func = 'badLoop',
+      loopLevel = badLoop,
+      passes = { { name = 'main', program = 'main', inputs = {}, outputs = { fragColor = 'outputTex' } } },
+    })
+    assert(#badLoopErrs > 0, 'Invalid loopLevel ' .. badLoop .. ' must be refused')
+  end
 end
 
 -- Bundled immutable legacy 1.x edition store, routing, isolation, and fail-closed checks
