@@ -6,7 +6,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const DEFAULT_PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const SOURCE_PREFIXES = ['shaders/src/', 'shaders/effects/', 'share/meshes/']
+const SOURCE_PREFIXES = ['shaders/src/', 'shaders/effects/', 'shaders/shared/', 'share/meshes/']
 const SOURCE_FILES = new Set(['shaders/manifest.json', 'package.json', 'LICENSE', 'share/palettes.json'])
 const archiveCache = new Map()
 
@@ -107,7 +107,7 @@ export async function resolveReference({ projectRoot = DEFAULT_PROJECT_ROOT, ref
       const revision = git(bare, ['rev-parse', lock.commit])
       if (revision !== lock.commit) throw new Error(`Locked commit unavailable: ${lock.commit}`)
       const treePaths = git(bare, ['ls-tree', '-r', '--name-only', '-z', lock.commit]).split('\0').filter(Boolean)
-      const archivePaths = ['LICENSE', 'package.json', 'shaders/src', 'shaders/effects', 'share/palettes.json', 'share/meshes']
+      const archivePaths = ['LICENSE', 'package.json', 'shaders/src', 'shaders/effects', 'shaders/shared', 'share/palettes.json', 'share/meshes']
         .filter(path => treePaths.some(file => file === path || file.startsWith(path + '/')))
       const treeEntries = git(bare, ['ls-tree', '-r', '-z', lock.commit, '--', ...archivePaths]).split('\0')
       if (treeEntries.some(entry => entry.startsWith('120000 '))) throw new Error('Locked source archive contains a symlink')

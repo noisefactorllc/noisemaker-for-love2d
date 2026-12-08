@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import {createServer} from 'node:http'
-import {readFileSync,writeFileSync,mkdirSync,statSync} from 'node:fs'
+import {existsSync,readFileSync,writeFileSync,mkdirSync,statSync} from 'node:fs'
 import {resolve,join,extname,sep} from 'node:path'
 import {createRequire} from 'node:module'
 import {createHash} from 'node:crypto'
@@ -53,18 +53,81 @@ export async function renderReference({cases,output,referenceRoot=process.env.NM
   page.on('console',message=>{if(message.type()==='error')browserErrors.push(message.text())})
   page.on('pageerror',error=>browserErrors.push(error.message))
   await page.goto(`http://127.0.0.1:${server.address().port}/`)
-  await page.evaluate(async()=>{
-   const [{CanvasRenderer},enums,{stdEnums},compiler,pipeline]=await Promise.all([
-    import('/shaders/src/renderer/canvas.js'),import('/shaders/src/lang/enums.js'),import('/shaders/src/lang/std_enums.js'),import('/shaders/src/runtime/compiler.js'),import('/shaders/src/runtime/pipeline.js')])
+  const referenceManifest=JSON.parse(readFileSync(join(reference.root,'shaders/effects/manifest.json'),'utf8'))
+  const referenceCaps={
+   hasPortableDef:existsSync(join(reference.root,'shaders/src/portable/definition.js')),
+   hasPortableInst:existsSync(join(reference.root,'shaders/src/portable/instantiate.js')),
+   hasPortableInc:existsSync(join(reference.root,'shaders/src/portable/includes.js')),
+   hasEffect:existsSync(join(reference.root,'shaders/src/runtime/effect.js')),
+   jsonEffects:Object.keys(referenceManifest).filter(id=>existsSync(join(reference.root,'shaders/effects',id,'definition.json')))
+  }
+  await page.evaluate(async(caps)=>{
+   const [{CanvasRenderer},enums,{stdEnums},compiler,pipeline,effectMod,portableDef,portableInst,portableInc]=await Promise.all([
+    import('/shaders/src/renderer/canvas.js'),import('/shaders/src/lang/enums.js'),import('/shaders/src/lang/std_enums.js'),import('/shaders/src/runtime/compiler.js'),import('/shaders/src/runtime/pipeline.js'),
+    caps.hasEffect?import('/shaders/src/runtime/effect.js'):null,
+    caps.hasPortableDef?import('/shaders/src/portable/definition.js'):null,
+    caps.hasPortableInst?import('/shaders/src/portable/instantiate.js'):null,
+    caps.hasPortableInc?import('/shaders/src/portable/includes.js'):null])
    await enums.mergeIntoEnums(stdEnums)
+   const jsonSet=new Set(caps.jsonEffects)
+   const encoder=new TextEncoder()
+   const sharedCache=new Map()
    const manifest=await(await fetch('/shaders/effects/manifest.json')).json()
    for(const [id,entry]of Object.entries(manifest)){
-    const [namespace,name]=id.split('/');const mod=await import(`/shaders/effects/${id}/definition.js`)
-    const instance=typeof mod.default==='function'?new mod.default():mod.default;instance.shaders??={}
+    const [namespace,name]=id.split('/')
+    let instance,rawIncludes=null
+    if(jsonSet.has(id)){
+     const raw=await(await fetch(`/shaders/effects/${id}/definition.json`)).json()
+     if(Array.isArray(raw?.includes))rawIncludes=raw.includes
+     let aliases
+     if(raw&&typeof raw==='object'&&!Array.isArray(raw)&&Object.prototype.hasOwnProperty.call(raw,'paramAliases')){aliases=raw.paramAliases;delete raw.paramAliases}
+     let normalized
+     if(typeof portableDef?.normalizePortableDefinition==='function'){
+      const res=portableDef.normalizePortableDefinition(raw)
+      if(res.diagnostics?.length)throw Error(`Invalid portable definition ${id}: ${res.diagnostics.map(d=>d.message).join('; ')}`)
+      normalized=res.definition
+     }else{
+      const passes=Array.isArray(raw.passes)?raw.passes:(raw.passes&&typeof raw.passes==='object'?Object.entries(raw.passes).map(([pname,p])=>(p&&typeof p==='object'&&p.name==null?{name:pname,...p}:p)):[])
+      normalized={...raw,passes}
+     }
+     if(aliases!==undefined)normalized.paramAliases=aliases
+     const EffectCtor=effectMod?.Effect
+     if(typeof portableInst?.composeCatalogCapabilities==='function'&&typeof EffectCtor==='function'){
+      const composed=portableInst.composeCatalogCapabilities(normalized)
+      instance=new EffectCtor({...composed.fields,...composed.hooks})
+      composed.attach(instance)
+     }else{
+      instance=typeof EffectCtor==='function'?new EffectCtor(normalized):normalized
+     }
+    }else{
+     const mod=await import(`/shaders/effects/${id}/definition.js`)
+     instance=typeof mod.default==='function'?new mod.default():mod.default
+    }
+    instance.shaders??={}
+    const stageEntries=[]
     for(const [program,glsl]of Object.entries(entry.glsl||{})){
      const shader=instance.shaders[program]??={};const base=`/shaders/effects/${id}/glsl/${program}`
-     if(glsl==='combined')shader.glsl=await(await fetch(base+'.glsl')).text()
-     else{if(glsl.v)shader.vertex=await(await fetch(base+'.vert')).text();if(glsl.f)shader.fragment=await(await fetch(base+'.frag')).text()}
+     if(glsl==='combined'){const src=await(await fetch(base+'.glsl')).text();shader.glsl=src;stageEntries.push({stagePath:`glsl/${program}.glsl`,language:'glsl',program,key:'glsl',source:src})}
+     else{
+      if(glsl.v){const src=await(await fetch(base+'.vert')).text();shader.vertex=src;stageEntries.push({stagePath:`glsl/${program}.vert`,language:'glsl',program,key:'vertex',source:src})}
+      if(glsl.f){const src=await(await fetch(base+'.frag')).text();shader.fragment=src;stageEntries.push({stagePath:`glsl/${program}.frag`,language:'glsl',program,key:'fragment',source:src})}
+     }
+    }
+    const declared=Array.isArray(rawIncludes)?rawIncludes:(Array.isArray(entry.includes)?entry.includes:[])
+    const glslIncludes=declared.filter(inc=>typeof inc==='string'&&inc.endsWith('.glsl'))
+    if(glslIncludes.length>0&&typeof portableInc?.resolvePackageIncludes==='function'){
+     const sharedFileMap=new Map()
+     for(const inc of glslIncludes){
+      if(!sharedCache.has(inc)){
+       const resp=await fetch('/shaders/'+inc)
+       if(!resp.ok)throw Error(`Missing shared GLSL include ${id}: shaders/${inc}`)
+       sharedCache.set(inc,encoder.encode(await resp.text()))
+      }
+      sharedFileMap.set(inc,sharedCache.get(inc))
+     }
+     const resolved=portableInc.resolvePackageIncludes({stageEntries,declaredIncludes:glslIncludes,fileMap:sharedFileMap})
+     if(resolved.diagnostics?.length)throw Error(`GLSL include resolution failed for ${id}: ${resolved.diagnostics.map(d=>d.message).join('; ')}`)
+     for(const stage of stageEntries)instance.shaders[stage.program][stage.key]=resolved.expandedByStagePath.get(stage.stagePath)
     }
     const effect={namespace,name,instance}
     const choices=CanvasRenderer.prototype.registerEffectWithRuntime.call({},effect)
@@ -72,7 +135,7 @@ export async function renderReference({cases,output,referenceRoot=process.env.NM
     CanvasRenderer.prototype.registerStarterOpForEffect.call({},effect)
    }
    window.nmReference={compiler,pipeline,CanvasRenderer,enums}
-  })
+  },referenceCaps)
   const browserMaxTextureSize=await page.evaluate(()=>{
    const gl=document.createElement('canvas').getContext('webgl2')
    if(!gl)throw Error('Reference WebGL2 capability probe failed')

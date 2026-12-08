@@ -14,7 +14,7 @@ import {
   loadReferenceLock,
   resolveReference
 } from '../tools/reference.mjs'
-import { exportReference } from '../tools/export-reference.mjs'
+import { exportReference, loadCatalogEffect } from '../tools/export-reference.mjs'
 
 const projectRoot = resolve(import.meta.dirname, '..')
 const upstreamRoot = process.env.NM_REFERENCE_ROOT ? resolve(process.env.NM_REFERENCE_ROOT) : undefined
@@ -273,3 +273,110 @@ test('a clean CRLF checkout of LF blobs keeps the committed source identity', ()
     assert.equal(crlf.sourceSha256, lf.sourceSha256)
   })
 }))
+
+test('shaders/shared files are tracked in source inventory and archived by resolveReference', () => fixtureRepository(async (root) => {
+  mkdirSync(join(root, 'shaders', 'shared'), { recursive: true })
+  writeFileSync(join(root, 'shaders', 'shared', 'hash.glsl'), 'uint nm_seed_u32(int s) { return uint(s); }\n')
+  git(root, 'add', 'shaders/shared/hash.glsl')
+  git(root, 'commit', '-m', 'add shared glsl')
+  const commit = git(root, 'rev-parse', 'HEAD')
+  const files = listReferenceSourceFiles(root)
+  assert.ok(files.includes('shaders/shared/hash.glsl'))
+  const project = mkdtempSync(join(tmpdir(), 'love-shared-lock-'))
+  try {
+    mkdirSync(join(project, 'parity'))
+    writeFileSync(join(project, 'parity/reference.json'), JSON.stringify({ repository: 'https://github.com/example/reference', commit }))
+    const snapshot = await resolveReference({ projectRoot: project, referenceRoot: root })
+    assert.ok(snapshot.sourceIdentity.files['shaders/shared/hash.glsl'])
+    assert.equal(
+      readFileSync(join(snapshot.root, 'shaders/shared/hash.glsl'), 'utf8'),
+      'uint nm_seed_u32(int s) { return uint(s); }\n'
+    )
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+}))
+
+test('loadCatalogEffect normalizes Portable Effect v2 definition.json, composes capabilities, and expands shared GLSL includes', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'love-portable-effect-'))
+  try {
+    mkdirSync(join(root, 'shaders', 'effects', 'synth', 'probe', 'glsl'), { recursive: true })
+    mkdirSync(join(root, 'shaders', 'shared'), { recursive: true })
+    writeFileSync(join(root, 'shaders', 'shared', 'hash.glsl'), 'float helper() { return 1.0; }\n')
+    writeFileSync(join(root, 'shaders', 'effects', 'synth', 'probe', 'glsl', 'probe.glsl'), '#include "shared/hash.glsl"\nvoid main() {}\n')
+    writeFileSync(join(root, 'shaders', 'effects', 'synth', 'probe', 'definition.json'), JSON.stringify({
+      format: 'noisemaker-portable-effect',
+      version: 2,
+      name: 'probe',
+      namespace: 'synth',
+      func: 'probe',
+      includes: ['shared/hash.glsl', 'shared/hash.wgsl'],
+      paramAliases: { oldAmt: 'amount' },
+      capabilities: [{ id: 'noisemaker/program-camera', version: 1 }],
+      passes: { main: { program: 'probe', inputs: {}, outputs: { fragColor: 'outputTex' } } }
+    }))
+    let attached = null
+    class FakeEffect { constructor(fields) { Object.assign(this, fields) } }
+    const seen = {}
+    const fakeReference = {
+      effect: { Effect: FakeEffect },
+      portableDefinition: {
+        normalizePortableDefinition(raw) {
+          if (Object.prototype.hasOwnProperty.call(raw, 'paramAliases')) {
+            return { definition: null, diagnostics: [{ message: "unknown field 'paramAliases'" }] }
+          }
+          if (raw.bad) return { definition: null, diagnostics: [{ message: 'bad field' }] }
+          const { format: _f, version: _v, ...rest } = raw
+          return {
+            definition: { ...rest, passes: Object.entries(rest.passes).map(([name, pass]) => ({ name, ...pass })) },
+            diagnostics: []
+          }
+        }
+      },
+      portableInstantiate: {
+        composeCatalogCapabilities(normalized) {
+          return {
+            fields: { ...normalized, composedFlag: true },
+            hooks: { _configOnInit: true },
+            attach(effect) { attached = effect }
+          }
+        }
+      },
+      portableIncludes: {
+        resolvePackageIncludes({ stageEntries, declaredIncludes, fileMap }) {
+          seen.declaredIncludes = declaredIncludes
+          seen.keys = [...fileMap.keys()]
+          const shared = Buffer.from(fileMap.get('shared/hash.glsl')).toString('utf8')
+          const expanded = new Map(stageEntries.map(s => [s.stagePath, s.source.replace('#include "shared/hash.glsl"', shared.trim())]))
+          return { expandedByStagePath: expanded, diagnostics: [] }
+        }
+      }
+    }
+    const instance = await loadCatalogEffect(root, 'synth/probe', { glsl: { probe: 'combined' }, includes: ['shared/hash.glsl', 'shared/hash.wgsl'] }, fakeReference)
+    assert.ok(instance instanceof FakeEffect)
+    assert.equal(attached, instance)
+    assert.equal(instance.composedFlag, true)
+    assert.deepEqual(instance.paramAliases, { oldAmt: 'amount' })
+    assert.deepEqual(seen.declaredIncludes, ['shared/hash.glsl'])
+    assert.deepEqual(seen.keys, ['shared/hash.glsl'])
+    assert.equal(instance.shaders.probe.glsl, 'float helper() { return 1.0; }\nvoid main() {}\n')
+
+    // Missing shared include fails closed.
+    rmSync(join(root, 'shaders', 'shared', 'hash.glsl'))
+    await assert.rejects(
+      loadCatalogEffect(root, 'synth/probe', { glsl: { probe: 'combined' }, includes: ['shared/hash.glsl'] }, fakeReference),
+      /Missing shared GLSL include/
+    )
+
+    // Invalid portable definition fails closed.
+    writeFileSync(join(root, 'shaders', 'effects', 'synth', 'probe', 'definition.json'), JSON.stringify({
+      format: 'noisemaker-portable-effect', version: 2, bad: true, passes: {}
+    }))
+    await assert.rejects(
+      loadCatalogEffect(root, 'synth/probe', { glsl: { probe: 'combined' } }, fakeReference),
+      /Invalid portable definition.*bad field/
+    )
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

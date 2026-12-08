@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -86,6 +86,95 @@ function validateManifest(manifest) {
   }
 }
 
+function loadOptionalModule(root, path) {
+  return existsSync(join(root, path)) ? loadModule(root, path) : Promise.resolve(null)
+}
+
+export async function loadCatalogEffect(root, effectId, entry, reference) {
+  const jsonPath = join(root, 'shaders', 'effects', effectId, 'definition.json')
+  let instance
+  let rawIncludes = null
+  if (existsSync(jsonPath)) {
+    const raw = JSON.parse(readFileSync(jsonPath, 'utf8'))
+    if (Array.isArray(raw?.includes)) rawIncludes = raw.includes
+    let aliases
+    if (raw && typeof raw === 'object' && !Array.isArray(raw) && Object.prototype.hasOwnProperty.call(raw, 'paramAliases')) {
+      aliases = raw.paramAliases
+      delete raw.paramAliases
+    }
+    let normalized
+    const normalizePortableDefinition = reference.portableDefinition?.normalizePortableDefinition
+    if (typeof normalizePortableDefinition === 'function') {
+      const res = normalizePortableDefinition(raw)
+      if (res.diagnostics?.length) {
+        throw new Error(`Invalid portable definition ${effectId}: ${res.diagnostics.map(d => d.message).join('; ')}`)
+      }
+      normalized = res.definition
+    } else {
+      const passes = Array.isArray(raw.passes)
+        ? raw.passes
+        : (raw.passes && typeof raw.passes === 'object'
+          ? Object.entries(raw.passes).map(([name, pass]) => (pass && typeof pass === 'object' && pass.name == null ? { name, ...pass } : pass))
+          : [])
+      normalized = { ...raw, passes }
+    }
+    if (aliases !== undefined) normalized.paramAliases = aliases
+    const EffectCtor = reference.effect?.Effect
+    const composeCatalogCapabilities = reference.portableInstantiate?.composeCatalogCapabilities
+    if (typeof composeCatalogCapabilities === 'function' && typeof EffectCtor === 'function') {
+      const composed = composeCatalogCapabilities(normalized)
+      instance = new EffectCtor({ ...composed.fields, ...composed.hooks })
+      composed.attach(instance)
+    } else {
+      instance = typeof EffectCtor === 'function' ? new EffectCtor(normalized) : normalized
+    }
+  } else {
+    const { default: exported } = await loadModule(root, `shaders/effects/${effectId}/definition.js`)
+    instance = typeof exported === 'function' ? new exported() : exported
+  }
+  if (!instance.shaders) instance.shaders = {}
+  const stageEntries = []
+  for (const [program, glsl] of Object.entries(entry.glsl || {})) {
+    const shader = instance.shaders[program] ?? (instance.shaders[program] = {})
+    const base = join(root, 'shaders', 'effects', effectId, 'glsl', program)
+    if (glsl === 'combined') {
+      const source = readFileSync(`${base}.glsl`, 'utf8')
+      shader.glsl = source
+      stageEntries.push({ stagePath: `glsl/${program}.glsl`, language: 'glsl', program, key: 'glsl', source })
+    } else {
+      if (glsl.v) {
+        const source = readFileSync(`${base}.vert`, 'utf8')
+        shader.vertex = source
+        stageEntries.push({ stagePath: `glsl/${program}.vert`, language: 'glsl', program, key: 'vertex', source })
+      }
+      if (glsl.f) {
+        const source = readFileSync(`${base}.frag`, 'utf8')
+        shader.fragment = source
+        stageEntries.push({ stagePath: `glsl/${program}.frag`, language: 'glsl', program, key: 'fragment', source })
+      }
+    }
+  }
+  const declared = Array.isArray(rawIncludes) ? rawIncludes : (Array.isArray(entry.includes) ? entry.includes : [])
+  const glslIncludes = declared.filter(inc => typeof inc === 'string' && inc.endsWith('.glsl'))
+  const resolvePackageIncludes = reference.portableIncludes?.resolvePackageIncludes
+  if (glslIncludes.length > 0 && typeof resolvePackageIncludes === 'function') {
+    const sharedFileMap = new Map()
+    for (const inc of glslIncludes) {
+      const incPath = join(root, 'shaders', inc)
+      if (!existsSync(incPath)) throw new Error(`Missing shared GLSL include ${effectId}: shaders/${inc}`)
+      sharedFileMap.set(inc, new Uint8Array(readFileSync(incPath)))
+    }
+    const resolved = resolvePackageIncludes({ stageEntries, declaredIncludes: glslIncludes, fileMap: sharedFileMap })
+    if (resolved.diagnostics?.length) {
+      throw new Error(`GLSL include resolution failed for ${effectId}: ${resolved.diagnostics.map(d => d.message).join('; ')}`)
+    }
+    for (const stage of stageEntries) {
+      instance.shaders[stage.program][stage.key] = resolved.expandedByStagePath.get(stage.stagePath)
+    }
+  }
+  return instance
+}
+
 async function loadEffects(root, effectIds, reference) {
   const manifest = JSON.parse(readFileSync(join(root, 'shaders', 'effects', 'manifest.json'), 'utf8'))
   const { CanvasRenderer } = reference.canvas
@@ -93,18 +182,7 @@ async function loadEffects(root, effectIds, reference) {
     const [namespace, name] = effectId.split('/')
     const entry = manifest[effectId]
     if (!entry) throw new Error(`Effect absent from locked manifest: ${effectId}`)
-    const { default: exported } = await loadModule(root, `shaders/effects/${effectId}/definition.js`)
-    const instance = typeof exported === 'function' ? new exported() : exported
-    if (!instance.shaders) instance.shaders = {}
-    for (const [program, glsl] of Object.entries(entry.glsl || {})) {
-      const shader = instance.shaders[program] ?? (instance.shaders[program] = {})
-      const base = join(root, 'shaders', 'effects', effectId, 'glsl', program)
-      if (glsl === 'combined') shader.glsl = readFileSync(`${base}.glsl`, 'utf8')
-      else {
-        if (glsl.v) shader.vertex = readFileSync(`${base}.vert`, 'utf8')
-        if (glsl.f) shader.fragment = readFileSync(`${base}.frag`, 'utf8')
-      }
-    }
+    const instance = await loadCatalogEffect(root, effectId, entry, reference)
     const effect = { namespace, name, instance }
     const choices = CanvasRenderer.prototype.registerEffectWithRuntime.call({}, effect)
     if (choices && Object.keys(choices).length) await reference.enums.mergeIntoEnums(choices)
@@ -113,17 +191,21 @@ async function loadEffects(root, effectIds, reference) {
 }
 
 async function compilerModules(root) {
-  const [lang, expander, resources, compiler, canvas, enums, stdEnums] = await Promise.all([
+  const [lang, expander, resources, compiler, canvas, enums, stdEnums, effect, portableDefinition, portableInstantiate, portableIncludes] = await Promise.all([
     loadModule(root, 'shaders/src/lang/index.js'),
     loadModule(root, 'shaders/src/runtime/expander.js'),
     loadModule(root, 'shaders/src/runtime/resources.js'),
     loadModule(root, 'shaders/src/runtime/compiler.js'),
     loadModule(root, 'shaders/src/renderer/canvas.js'),
     loadModule(root, 'shaders/src/lang/enums.js'),
-    loadModule(root, 'shaders/src/lang/std_enums.js')
+    loadModule(root, 'shaders/src/lang/std_enums.js'),
+    loadOptionalModule(root, 'shaders/src/runtime/effect.js'),
+    loadOptionalModule(root, 'shaders/src/portable/definition.js'),
+    loadOptionalModule(root, 'shaders/src/portable/instantiate.js'),
+    loadOptionalModule(root, 'shaders/src/portable/includes.js')
   ])
   await enums.mergeIntoEnums(stdEnums.stdEnums)
-  return { lang, expander, resources, compiler, canvas, enums }
+  return { lang, expander, resources, compiler, canvas, enums, effect, portableDefinition, portableInstantiate, portableIncludes }
 }
 
 async function exportCase(root, fixture, reference) {
