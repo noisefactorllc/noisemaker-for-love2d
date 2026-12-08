@@ -1,6 +1,7 @@
 local graphlib = require('noisemaker.runtime.graph')
 local values = require('noisemaker.compiler.values')
 local adapter = require('noisemaker.shaders.adapter')
+local discreteInt = require('noisemaker.compiler.discrete_int')
 local M = {}
 local unpack = unpack or table.unpack
 local function keys(t) return graphlib.keys(t or {}) end
@@ -42,15 +43,20 @@ local function jsNumber(value)
   end
   return 0 / 0
 end
-local function jsInt(value)
+local function jsInt(value, truncate)
   local number = jsNumber(value)
   if number ~= number or number == math.huge or number == -math.huge then return 0 end
-  number = number < 0 and math.ceil(number) or math.floor(number)
+  if truncate then
+    number = number < 0 and math.ceil(number) or math.floor(number)
+  else
+    number = discreteInt.jsRound(number)
+  end
   number = number % 4294967296
   if number >= 2147483648 then number = number - 4294967296 end
+  if number == 0 then number = 0 end
   return number
 end
-local function send(shader, name, value, spec)
+local function send(shader, name, value, spec, truncateInt)
   if not actual(value) or not shader:hasUniform(name) then return end
   local ty = spec and spec.type or ''
   if ty:find('sampler', 1, true) or ty == 'Image' then shader:send(name, value); return end
@@ -60,8 +66,8 @@ local function send(shader, name, value, spec)
       for i = 1, #value do array[i] = jsNumber(value[i]) end
       shader:send(name, unpack(array))
     else shader:send(name, jsNumber(value)) end
-  elseif ty == 'int' then shader:send(name, jsInt(value))
-  elseif ty == 'bool' then shader:send(name, jsInt(value) ~= 0)
+  elseif ty == 'int' then shader:send(name, jsInt(value, truncateInt))
+  elseif ty == 'bool' then shader:send(name, jsInt(value, truncateInt) ~= 0)
   elseif ty == 'vec2' or ty == 'vec3' or ty == 'vec4' then
     local n = tonumber(ty:sub(-1))
     local isArray = type(value) == 'table' and (values.isArray(value) or #value > 0)
@@ -200,6 +206,9 @@ local function bindInputs(renderer, pass, info, shader, uniforms, globals, reads
   if info.uniforms.nmRemapDataTexture then
     send(shader, 'nmRemapDataTexture', remapData(renderer, info, uniforms, globals), info.uniforms.nmRemapDataTexture)
   end
+  local shadersTag = renderer.graph and (renderer.graph.shaders or renderer.graph.shadersEdition)
+  local legacy1x = (type(shadersTag) == 'string' and shadersTag:match('^1') ~= nil)
+    or (type(shadersTag) == 'table' and type(shadersTag.value) == 'string' and shadersTag.value:match('^1') ~= nil)
   for name, spec in pairs(info.uniforms) do
     if not (pass.inputs and pass.inputs[name]) and name ~= 'nmRemapDataTexture' then
       if spec.type == 'sampler2D' and (spec.count or 1) == 1 then
@@ -209,7 +218,9 @@ local function bindInputs(renderer, pass, info, shader, uniforms, globals, reads
       else
         local value = uniforms[name]
         if not actual(value) then value = globals[name] end
-        send(shader, name, value, spec)
+        local uSpec = pass.uniformSpecs and pass.uniformSpecs[name]
+        local truncateInt = legacy1x and not (uSpec and uSpec.legacyRound == true)
+        send(shader, name, value, spec, truncateInt)
       end
     end
   end

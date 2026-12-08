@@ -79,17 +79,24 @@ uint nm_cell_hash3(ivec3 cell, uint seed) {
 }
 
 local function readFromDisk(relPath)
-  local full = 'noisemaker/shaders/source/' .. relPath
-  if love and love.filesystem then
-    local contents = love.filesystem.read(full)
-    if type(contents) == 'string' then return contents end
-  end
-  if packageRoot then
-    local file = io.open(packageRoot .. '/' .. full, 'rb')
-    if file then
-      local contents = file:read('*a')
-      file:close()
-      return contents
+  local candidates = {
+    'noisemaker/shaders/source/' .. relPath,
+    'noisemaker/shaders/' .. relPath,
+  }
+  for _, full in ipairs(candidates) do
+    if love and love.filesystem then
+      local contents = love.filesystem.read(full)
+      if type(contents) == 'string' then
+        return (contents:gsub('\r\n', '\n'))
+      end
+    end
+    if packageRoot then
+      local file = io.open(packageRoot .. '/' .. full, 'rb')
+      if file then
+        local contents = file:read('*a')
+        file:close()
+        return (contents:gsub('\r\n', '\n'))
+      end
     end
   end
   return nil
@@ -108,27 +115,7 @@ local function defaultResolver(target)
   return M.BUILTINS[target]
 end
 
-local function stripLineComments(text)
-  local out = {}
-  local i, n = 1, #text
-  while i <= n do
-    local c, d = text:sub(i, i), text:sub(i + 1, i + 1)
-    if c == '/' and d == '/' then
-      break
-    elseif c == '/' and d == '*' then
-      local close = text:find('*/', i + 2, true)
-      if not close then return nil, 'unterminated block comment in #include directive' end
-      out[#out + 1] = ' '
-      i = close + 2
-    else
-      out[#out + 1] = c
-      i = i + 1
-    end
-  end
-  return table.concat(out)
-end
-
-local function expandImpl(source, options, stack, depth)
+local function expandImpl(source, options, stack, seen, deps, depth)
   if depth > MAX_DEPTH then
     return nil, { code = 'ERR_SHADER_INCLUDE', detail = 'maximum #include nesting depth exceeded' }
   end
@@ -172,18 +159,20 @@ local function expandImpl(source, options, stack, depth)
     elseif c == '#' and atLineStart then
       local lineEnd = source:find('\n', i, true)
       local directiveEnd = lineEnd and (lineEnd - 1) or n
-      local rawDirective = source:sub(i, directiveEnd)
-      local stripped, stripErr = stripLineComments(rawDirective)
-      if stripped and stripped:match('^#%s*include%f[^%w_]') then
-        local target = stripped:match('^#%s*include%s+"([^"\r\n]+)"%s*$')
+      local rawDirective = source:sub(i, directiveEnd):gsub('\r$', '')
+      if rawDirective:match('^#%s*include%f[^%w_]') then
+        local target = rawDirective:match('^#%s*include[ \t]+"([^"\r\n]+)"[ \t]*$')
         if not target then
-          return nil, { code = 'ERR_SHADER_INCLUDE', detail = 'malformed #include directive: ' .. rawDirective, line = line, path = options and options.path }
+          return nil, { code = 'ERR_SHADER_INCLUDE', detail = 'malformed #include directive (whole-line syntax required, no trailing comments): ' .. rawDirective, line = line, path = options and options.path }
         end
         if not isValidSharedTarget(target) then
           return nil, { code = 'ERR_SHADER_INCLUDE', detail = "forbidden #include target '" .. target .. "' (only shared/<name>.glsl is allowed)", line = line, path = options and options.path }
         end
         if stack[target] then
           return nil, { code = 'ERR_SHADER_INCLUDE', detail = "cyclic #include detected for '" .. target .. "'", line = line, path = options and options.path }
+        end
+        if seen[target] then
+          return nil, { code = 'ERR_SHADER_INCLUDE', detail = "duplicate-include: '" .. target .. "' already included", line = line, path = options and options.path }
         end
         local content = resolver(target)
         if type(content) ~= 'string' then
@@ -192,8 +181,10 @@ local function expandImpl(source, options, stack, depth)
         if content:match('^%s*#%s*version%f[^%w_]') or content:find('\n%s*#%s*version%f[^%w_]') then
           return nil, { code = 'ERR_SHADER_INCLUDE', detail = "shared header '" .. target .. "' must not contain #version", line = line, path = options and options.path }
         end
+        seen[target] = true
+        deps[target] = content
         stack[target] = true
-        local expanded, err = expandImpl(content, options, stack, depth + 1)
+        local expanded, err = expandImpl(content, options, stack, seen, deps, depth + 1)
         stack[target] = nil
         if not expanded then return nil, err end
         if i > chunkStart then out[#out + 1] = source:sub(chunkStart, i - 1) end
@@ -202,9 +193,6 @@ local function expandImpl(source, options, stack, depth)
         chunkStart = lineEnd and (lineEnd + 1) or (n + 1)
         if lineEnd then line = line + 1; atLineStart = true; i = lineEnd + 1 else i = n + 1 end
       else
-        if stripErr and rawDirective:match('^#%s*include%f[^%w_]') then
-          return nil, { code = 'ERR_SHADER_INCLUDE', detail = stripErr, line = line, path = options and options.path }
-        end
         atLineStart = false
         i = i + 1
       end
@@ -218,6 +206,79 @@ local function expandImpl(source, options, stack, depth)
   return table.concat(out)
 end
 
+local bit = require('bit')
+local band, bor, bxor, rshift, lshift, ror = bit.band, bit.bor, bit.bxor, bit.rshift, bit.lshift, bit.ror
+
+local SHA256_K = {
+  0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+  0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+  0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+  0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+  0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+  0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+  0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+  0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2,
+}
+
+local function sha256Hex(msg)
+  local len = #msg
+  local rem = (len + 1) % 64
+  local padLen = (rem <= 56) and (56 - rem) or (120 - rem)
+  local bitLenHi = math.floor((len * 8) / 4294967296)
+  local bitLenLo = (len * 8) % 4294967296
+  local function u32be(v)
+    return string.char(
+      band(rshift(v, 24), 0xff),
+      band(rshift(v, 16), 0xff),
+      band(rshift(v, 8), 0xff),
+      band(v, 0xff)
+    )
+  end
+  local padded = msg .. '\128' .. string.rep('\0', padLen) .. u32be(bitLenHi) .. u32be(bitLenLo)
+  local h0,h1,h2,h3,h4,h5,h6,h7 = 0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19
+  local w = {}
+  for offset = 1, #padded, 64 do
+    for j = 0, 15 do
+      local b1,b2,b3,b4 = padded:byte(offset + j*4, offset + j*4 + 3)
+      w[j + 1] = bor(lshift(b1, 24), lshift(b2, 16), lshift(b3, 8), b4)
+    end
+    for j = 17, 64 do
+      local v1, v2 = w[j - 15], w[j - 2]
+      local s0 = bxor(ror(v1, 7), ror(v1, 18), rshift(v1, 3))
+      local s1 = bxor(ror(v2, 17), ror(v2, 19), rshift(v2, 10))
+      w[j] = bit.tobit(w[j - 16] + s0 + w[j - 7] + s1)
+    end
+    local a,b,c,d,e,f,g,h = h0,h1,h2,h3,h4,h5,h6,h7
+    for j = 1, 64 do
+      local S1 = bxor(ror(e, 6), ror(e, 11), ror(e, 25))
+      local ch = bxor(band(e, f), band(bit.bnot(e), g))
+      local t1 = bit.tobit(h + S1 + ch + SHA256_K[j] + w[j])
+      local S0 = bxor(ror(a, 2), ror(a, 13), ror(a, 22))
+      local maj = bxor(band(a, b), band(a, c), band(b, c))
+      local t2 = bit.tobit(S0 + maj)
+      h,g,f,e,d,c,b,a = g,f,e,bit.tobit(d + t1),c,b,a,bit.tobit(t1 + t2)
+    end
+    h0 = bit.tobit(h0 + a); h1 = bit.tobit(h1 + b); h2 = bit.tobit(h2 + c); h3 = bit.tobit(h3 + d)
+    h4 = bit.tobit(h4 + e); h5 = bit.tobit(h5 + f); h6 = bit.tobit(h6 + g); h7 = bit.tobit(h7 + h)
+  end
+  local function hex32(v)
+    if v < 0 then v = v + 4294967296 end
+    return string.format('%08x', v)
+  end
+  return hex32(h0)..hex32(h1)..hex32(h2)..hex32(h3)..hex32(h4)..hex32(h5)..hex32(h6)..hex32(h7)
+end
+
+local function u64be(n)
+  local hi = math.floor(n / 4294967296)
+  local lo = n % 4294967296
+  return string.char(
+    band(rshift(hi, 24), 0xff), band(rshift(hi, 16), 0xff),
+    band(rshift(hi, 8), 0xff), band(hi, 0xff),
+    band(rshift(lo, 24), 0xff), band(rshift(lo, 16), 0xff),
+    band(rshift(lo, 8), 0xff), band(lo, 0xff)
+  )
+end
+
 function M.expand(source, options)
   if type(source) ~= 'string' then
     return nil, { code = 'ERR_SHADER_INCLUDE', detail = 'shader source must be a string' }
@@ -225,7 +286,32 @@ function M.expand(source, options)
   if not source:find('#', 1, true) or not source:find('include', 1, true) then
     return source
   end
-  return expandImpl(source, options, {}, 0)
+  return expandImpl(source, options, {}, {}, {}, 0)
 end
 
+function M.digest(source, options)
+  if type(source) ~= 'string' then
+    return nil, { code = 'ERR_SHADER_INCLUDE', detail = 'shader source must be a string' }
+  end
+  local stagePath = (options and options.stagePath) or (options and options.path) or ''
+  local deps = {}
+  if source:find('#', 1, true) and source:find('include', 1, true) then
+    local expanded, err = expandImpl(source, options, {}, {}, deps, 0)
+    if not expanded then return nil, err end
+  end
+  local depKeys = {}
+  for k in pairs(deps) do depKeys[#depKeys + 1] = k end
+  table.sort(depKeys)
+  local parts = { 'nm-include-v1\0', u64be(#stagePath), stagePath, u64be(#source), source }
+  for _, k in ipairs(depKeys) do
+    local v = deps[k]
+    parts[#parts + 1] = u64be(#k)
+    parts[#parts + 1] = k
+    parts[#parts + 1] = u64be(#v)
+    parts[#parts + 1] = v
+  end
+  return sha256Hex(table.concat(parts))
+end
+
+M.readFromDisk = readFromDisk
 return M

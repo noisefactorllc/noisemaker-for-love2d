@@ -2,6 +2,7 @@ local encoded = require('noisemaker.catalog.definitions')
 
 local M = {}
 local effects = {}
+local activeEffects = effects
 local order = setmetatable({}, {__mode = 'k'})
 
 local function decode(value)
@@ -49,11 +50,22 @@ function M.set(object,key,value)
 end
 
 function M.getEffect(name)
-  return effects[name]
+  return activeEffects[name]
 end
 
 function M.getAllEffects()
-  return effects
+  return activeEffects
+end
+
+function M.withCatalog(overlay, fn)
+  local previous = activeEffects
+  activeEffects = overlay and overlay.effects or effects
+  local results = { xpcall(fn, debug.traceback) }
+  activeEffects = previous
+  if not results[1] then
+    error(results[2], 0)
+  end
+  return (unpack or table.unpack)(results, 2)
 end
 
 local function parsesAsUserEffectCall(name)

@@ -22,6 +22,8 @@ local drawModes=set{'points','triangles','billboards'}
 local passTypes=set{'render','compute'}
 local topKeys=set{'format','version','name','namespace','func','description','tags','globals','passes','textures','textures3d','shaders','uniformLayout','uniformLayouts','paramAliases','openCategories','defaultProgram','hidden','deprecatedBy','externalTexture','externalMesh','builtinMeshes','outputTex','outputTex3d','outputGeo','outputXyz','outputVel','outputRgba','state','uniforms','onInit','onUpdate','onDestroy','asyncInit','cooperatingGroups','tiling','tilingReason','samplingRadius','loopLevel','displayOrder','starter','is3D'}
 local cooperatingRoles=set{'owner','writer','reader','reader-writer','host-filled'}
+local tilingModes=set{'exact','approximate','none'}
+local loopLevels=set{'exact','approximate','none'}
 local pipelineInputs=set{'inputTex','inputTex3d','inputGeo','inputXyz','inputVel','inputRgba','noise','midiNoteGrid','feedback','selfTex','outputTex','none'}
 local pipelineOutputs=set{'outputTex','outputTex3d','outputXyz','outputVel','outputRgba'}
 local dimensionWords=set{'screen','auto','input','resolution'}
@@ -554,13 +556,19 @@ function M.validateEffectDefinition(def)
       if object(spec) and nonempty(spec.uniform) then context.uniformNames[spec.uniform]=true end
     end
   end
-  if def.format~=nil or def.version~=nil then
+  if def.format~=nil then
     if def.format~='noisemaker-portable-effect' then
       add(errors,"Invalid portable effect \"format\": expected 'noisemaker-portable-effect'")
     end
-    if not integer(def.version) or (def.version~=1 and def.version~=2) then
-      add(errors,'Invalid portable effect "version": expected integer 1 or 2')
+    if not integer(def.version) or def.version~=2 then
+      add(errors,'Invalid portable effect "version": expected integer 2')
     end
+  end
+  if def.tiling~=nil and not tilingModes[def.tiling] then
+    add(errors,"Invalid \"tiling\": expected 'exact', 'approximate', or 'none'")
+  end
+  if def.loopLevel~=nil and not loopLevels[def.loopLevel] then
+    add(errors,"Invalid \"loopLevel\": expected 'exact', 'approximate', or 'none'")
   end
   if def.cooperatingGroups~=nil then
     if not isArray(def.cooperatingGroups) then

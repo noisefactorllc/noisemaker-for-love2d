@@ -112,37 +112,87 @@ M.elementStateKey = elementStateKey
 
 local GROUP_OWNER_ROLES = {owner=true, writer=true, ['host-filled']=true}
 
+local LEGACY_PARTICLE_SHARED = {global_xyz=true, global_vel=true, global_rgba=true}
+
 local function builtInCooperatingGroups(effect)
   if not effect then return nil end
   if type(effect.cooperatingGroups) == 'table' then return effect.cooperatingGroups end
-  local ns, fn = effect.namespace, effect.func
-  if ns == 'render' and fn == 'loopBegin' then
-    return {{group='loop', role='owner', resources={global_loop_state='write'}}}
+  -- Legacy 1.x fallback applies only to definitions predating v2 metadata in points/render.
+  if effect.tiling ~= nil or effect.loopLevel ~= nil or effect.format ~= nil then
+    return nil
   end
-  if ns == 'render' and fn == 'loopEnd' then
-    return {{group='loop', role='reader', resources={global_loop_state='read'}}}
+  local ns = effect.namespace
+  if ns ~= 'points' and ns ~= 'render' then
+    return nil
   end
-  if ns == 'render' and fn == 'meshLoader' then
-    return {{group='mesh', role='owner', resources={global_mesh_positions='write', global_mesh_normals='write', global_mesh_uvs='write'}}}
+
+  local readGlobals, writeGlobals = {}, {}
+  for name in pairs(effect.textures or {}) do
+    if starts(name, 'global_') then writeGlobals[name] = true end
   end
-  if ns == 'render' and fn == 'meshRender' then
-    return {{group='mesh', role='reader', resources={global_mesh_positions='read', global_mesh_normals='read', global_mesh_uvs='read'}}}
+  for _, outField in ipairs({'outputXyz', 'outputVel', 'outputRgba'}) do
+    local outName = effect[outField]
+    if type(outName) == 'string' and starts(outName, 'global_') then writeGlobals[outName] = true end
   end
-  local particleRes = {}
-  local hasParticle = false
-  local function addParticleRef(ref)
-    if particleTexture(ref) then particleRes[ref] = 'read-write'; hasParticle = true end
-  end
-  for name in pairs(effect.textures or {}) do addParticleRef(name) end
   for _, passDef in ipairs(effect.passes or {}) do
-    for _, ref in pairs(passDef.inputs or {}) do addParticleRef(ref) end
-    for _, ref in pairs(passDef.outputs or {}) do addParticleRef(ref) end
+    for _, ref in pairs(passDef.inputs or {}) do
+      if type(ref) == 'string' and starts(ref, 'global_') then readGlobals[ref] = true end
+    end
+    for _, ref in pairs(passDef.outputs or {}) do
+      if type(ref) == 'string' and starts(ref, 'global_') then writeGlobals[ref] = true end
+    end
+  end
+  local allGlobals = {}
+  for name in pairs(readGlobals) do allGlobals[name] = true end
+  for name in pairs(writeGlobals) do allGlobals[name] = true end
+
+  local groups = {}
+
+  local particleRes = {}
+  local hasParticle, particleHasWrite = false, false
+  for name in pairs(LEGACY_PARTICLE_SHARED) do
+    if allGlobals[name] then
+      local r, w = readGlobals[name], writeGlobals[name]
+      if w then particleHasWrite = true end
+      particleRes[name] = (r and w) and 'read-write' or (w and 'write' or 'read')
+      hasParticle = true
+    end
   end
   if hasParticle then
     local isOwner = effect.textures and effect.textures.global_xyz ~= nil
-    return {{group='particles', role=isOwner and 'owner' or 'reader-writer', resources=particleRes}}
+    groups[#groups + 1] = {
+      group = 'particles',
+      role = isOwner and 'owner' or (particleHasWrite and 'reader-writer' or 'reader'),
+      resources = particleRes,
+    }
   end
-  return nil
+
+  if allGlobals.global_accum then
+    local r, w = readGlobals.global_accum, writeGlobals.global_accum
+    groups[#groups + 1] = {
+      group = 'loop',
+      role = w and (r and 'reader-writer' or 'writer') or 'reader',
+      resources = { global_accum = (r and w) and 'read-write' or (w and 'write' or 'read') },
+    }
+  end
+
+  local meshRes = {}
+  local hasMesh = false
+  for name in pairs(allGlobals) do
+    if name:match('^global_mesh[0-7]_positions$') or name:match('^global_mesh[0-7]_normals$') then
+      meshRes[name] = effect.externalMesh and 'host-filled' or 'read'
+      hasMesh = true
+    end
+  end
+  if hasMesh then
+    groups[#groups + 1] = {
+      group = 'mesh',
+      role = effect.externalMesh and 'host-filled' or 'reader',
+      resources = meshRes,
+    }
+  end
+
+  return #groups > 0 and groups or nil
 end
 
 local function findCooperatingGroupResource(effect, texName)
@@ -470,19 +520,26 @@ function M.expand(compilation, options)
           for _, name in ipairs(defineOrder) do suffix = suffix .. '__' .. name .. '_' .. values.toJSString(defines[name]) end
           local shaders = (options.shaderOverrides or {})[step.temp] or effect.shaders
           if not shaders then
-            local ok, catalog = pcall(require,'noisemaker.shaders.catalog')
-            if ok and catalog.get then
+            local catalog = options.shaderCatalog
+            if not catalog then
+              local ok, defaultCat = pcall(require,'noisemaker.shaders.catalog')
+              if ok then catalog = defaultCat end
+            end
+            if catalog and catalog.get then
               shaders = {}
               local effectId = (effect.namespace or effectName:match('^([^.]+)%.')) .. '/' .. effect.func
               for _, pass in ipairs(effect.passes or {}) do
                 if pass.program and not shaders[pass.program] then
-                  local source = catalog.get(effectId,pass.program)
+                  local source, shErr = catalog.get(effectId,pass.program)
                   if source then
                     local upstream = {}
                     if source.glsl then upstream.glsl=source.glsl end
                     if source.vert then upstream.vertex=source.vert end
                     if source.frag then upstream.fragment=source.frag end
                     shaders[pass.program] = upstream
+                  elseif options.strictLegacyShaders then
+                    errors[#errors+1]={code=shErr and shErr.code or 'ERR_MISSING_LEGACY_SHADER',
+                      message=shErr and shErr.message or ('Missing legacy shader '..effectId..'/'..pass.program), step=step}
                   end
                 end
               end
@@ -499,7 +556,12 @@ function M.expand(compilation, options)
           local scopedParams = {}
           for _, texName in ipairs(ordered(effect.textures)) do
             local spec = effect.textures[texName]
-            local particle = particleTexture(texName) and particleId
+            local isSharedParticle = legacy1x and particleTexture(texName)
+              or (not legacy1x and (function()
+                local g = findCooperatingGroupResource(effect, texName)
+                return g ~= nil and g.group == 'particles'
+              end)())
+            local particle = isSharedParticle and particleId or nil
             local global = starts(texName,'global_')
             local id = global and resolveGlobalTex(texName) or (localTexPrefix .. '_' .. texName)
             local resolved = clone(spec)
@@ -657,7 +719,7 @@ function M.expand(compilation, options)
                 local uniform=def.uniform or argName
                 if (def.type=='float' or def.type=='int') and not def.choices then
                   pass.uniformSpecs[uniform]={type=def.type,min=def.min or 0,max=def.max or 100}
-                elseif def.type=='int' and def.choices and (not legacy1x or conditional[uniform]) then
+                elseif def.type=='int' and def.choices then
                   local spec={type='int'}
                   if conditional[uniform] then spec.legacyRound=true end
                   if type(def.min)=='number' and type(def.max)=='number' then spec.min=def.min; spec.max=def.max end

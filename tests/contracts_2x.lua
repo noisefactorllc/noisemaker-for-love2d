@@ -213,7 +213,7 @@ do
     name = 'PrivA',
     namespace = 'user',
     func = 'privA',
-    tiling = 'seamless',
+    tiling = 'exact',
     loopLevel = 'exact',
     textures = { global_shared = { width = 'screen', height = 'screen', format = 'rgba16f' } },
     passes = {
@@ -489,6 +489,8 @@ do
     name = 'GlobalMeta',
     namespace = 'user',
     func = 'globalMeta',
+    tiling = 'exact',
+    loopLevel = 'approximate',
     globals = {
       mode = { type = 'int', default = 0, choices = { a = 0, b = 1 }, displayOrder = { 'a', 'b' }, uniform = 'mode' },
       seed = { type = 'int', default = 1, min = 1, max = 100, inheritsSeed = true, uniform = 'seed' },
@@ -496,7 +498,206 @@ do
     },
     passes = { { name = 'main', program = 'main', inputs = {}, outputs = { fragColor = 'outputTex' } } },
   })
-  assert(#v2Errs == 0, '2.x global metadata (displayOrder, inheritsSeed, unset) validates cleanly: ' .. table.concat(v2Errs, '; '))
+  assert(#v2Errs == 0, '2.x global metadata (displayOrder, inheritsSeed, unset, tiling, loopLevel) validates cleanly: ' .. table.concat(v2Errs, '; '))
+
+  -- Portable format requires version 2 strictly; legacy definition without format admits arbitrary version.
+  local v1PortableErrs = effValidator.validateEffectDefinition({
+    format = 'noisemaker-portable-effect',
+    version = 1,
+    name = 'OldPortable',
+    namespace = 'user',
+    func = 'oldPortable',
+    passes = { { name = 'main', program = 'main', inputs = {}, outputs = { fragColor = 'outputTex' } } },
+  })
+  assert(#v1PortableErrs > 0, 'Portable format version 1 must be refused')
+
+  local legacyNoFmtErrs = effValidator.validateEffectDefinition({
+    version = 1,
+    name = 'LegacyNoFmt',
+    namespace = 'user',
+    func = 'legacyNoFmt',
+    passes = { { name = 'main', program = 'main', inputs = {}, outputs = { fragColor = 'outputTex' } } },
+  })
+  assert(#legacyNoFmtErrs == 0, 'Legacy definition without format admits version 1: ' .. table.concat(legacyNoFmtErrs, '; '))
+
+  local badTilingErrs = effValidator.validateEffectDefinition({
+    format = 'noisemaker-portable-effect',
+    version = 2,
+    name = 'BadTiling',
+    namespace = 'user',
+    func = 'badTiling',
+    tiling = 'tileable',
+    passes = { { name = 'main', program = 'main', inputs = {}, outputs = { fragColor = 'outputTex' } } },
+  })
+  assert(#badTilingErrs > 0, 'Invalid tiling mode must be refused')
+end
+
+-- Bundled immutable legacy 1.x edition store, routing, isolation, and fail-closed checks
+do
+  local legacy1x = require('noisemaker.catalog.legacy_1x')
+  assert(legacy1x.resolveEdition('1') == '1.5.48', 'shaders 1 resolves to 1.5.48')
+  assert(legacy1x.resolveEdition('1.0') == '1.0.359', 'shaders 1.0 resolves to 1.0.359')
+  assert(legacy1x.resolveEdition('1.0.353') == '1.0.353', 'shaders 1.0.353 resolves to 1.0.353')
+
+  local seenShaders = {}
+  local distinctCount = 0
+  for _, pair in ipairs({ { '1', '1.5.48' }, { '1.0', '1.0.359' }, { '1.0.353', '1.0.353' } }) do
+    local precision, expectedEd = pair[1], pair[2]
+    local g, diags = compiler.compile(table.concat({
+      'search synth3d, render',
+      'shaders ' .. precision,
+      'heightmap3d().renderLandscape3d().write(o0)',
+      'render(o0)',
+    }, '\n'))
+    assert(g, 'legacy edition ' .. precision .. ' compiles: ' .. tostring(diags and diags[1] and diags[1].message))
+    assert(g.shaders == precision, 'graph.shaders preserved')
+    assert(g.shadersEdition == expectedEd, 'graph.shadersEdition resolved to ' .. expectedEd)
+    local landscapeFrag = nil
+    for k, prog in pairs(g.programs) do
+      if type(k) == 'string' and k:find('landscape', 1, true) then
+        landscapeFrag = prog.fragment or prog.glsl
+      end
+    end
+    assert(type(landscapeFrag) == 'string' and #landscapeFrag > 0, 'legacy landscape shader emitted for ' .. precision)
+    local direct = assert(legacy1x.getShader(precision, 'render/renderLandscape3d', 'landscape'))
+    assert(landscapeFrag == direct.fragment, 'compiled legacy shader matches bundled edition ' .. expectedEd)
+    if not seenShaders[landscapeFrag] then
+      seenShaders[landscapeFrag] = true
+      distinctCount = distinctCount + 1
+    end
+  end
+  assert(distinctCount == 3, 'all 3 bundled legacy 1.x editions carry distinct landscape GLSL, got ' .. tostring(distinctCount))
+
+  -- Caller-registered user.* Portable effects survive isolated legacy edition selection
+  -- across every supported pragma precision without mutating the cached legacy archive.
+  local okTint, tintErr = registry.registerEffect({
+    format = 'noisemaker-portable-effect',
+    version = 2,
+    name = 'MyTint',
+    namespace = 'user',
+    func = 'myTint',
+    globals = { gain = { type = 'float', default = 0.5, min = 0, max = 1, uniform = 'gain' } },
+    passes = { { name = 'main', program = 'main', inputs = { inputTex = 'inputTex' }, outputs = { fragColor = 'outputTex' } } },
+    shaders = { main = { glsl = '#version 300 es\nprecision highp float;\nuniform float gain;\nout vec4 fragColor;\nvoid main(){ fragColor = vec4(gain, 0.0, 0.0, 1.0); }\n' } },
+  })
+  assert(okTint, 'register user.myTint failed: ' .. tostring(tintErr and tintErr[1] and tintErr[1].message))
+  for _, pair in ipairs({ { '1', '1.5.48' }, { '1.0', '1.0.359' }, { '1.0.353', '1.0.353' } }) do
+    local gUser = assert(compiler.compile(table.concat({
+      'search synth, user',
+      'shaders ' .. pair[1],
+      'noise(seed: 1).myTint(gain: 0.75).write(o0)',
+      'render(o0)',
+    }, '\n')))
+    assert(gUser.shaders == pair[1] and gUser.shadersEdition == pair[2], 'user.* compiled under shaders ' .. pair[1])
+    local foundTint = false
+    for _, p in ipairs(gUser.passes) do
+      if p.effectKey == 'user.myTint' then
+        foundTint = true
+        assert(p.uniforms.gain == 0.75, 'user.myTint gain uniform preserved')
+      end
+    end
+    assert(foundTint, 'user.myTint pass present under shaders ' .. pair[1])
+  end
+  assert(legacy1x.getEdition('1').getEffect('user.myTint') == nil, 'cached legacy 1.x edition must not be mutated by user.* overlay')
+  registry.unregisterEffect('myTint')
+  registry.unregisterEffect('user.myTint')
+  registry.unregisterEffect('user/MyTint')
+
+  local unbundled, unbundledDiags = compiler.compile('search synth\nshaders 1.9.9\nnoise().write(o0)\nrender(o0)\n')
+  assert(unbundled == nil and unbundledDiags and unbundledDiags[1] and unbundledDiags[1].code == 'ERR_UNSUPPORTED_SHADERS_EDITION',
+    'unbundled legacy edition fails closed with ERR_UNSUPPORTED_SHADERS_EDITION')
+
+  local noStore, noStoreDiags = compiler.compile('search synth\nshaders 1\nnoise().write(o0)\nrender(o0)\n', { legacy1xStore = false })
+  assert(noStore == nil and noStoreDiags and noStoreDiags[1] and noStoreDiags[1].code == 'ERR_UNSUPPORTED_SHADERS_EDITION',
+    'disabled legacy store fails closed with ERR_UNSUPPORTED_SHADERS_EDITION')
+
+  -- Legacy 1.x adapter refuses 2.x #include headers
+  local adapterMod = require('noisemaker.shaders.adapter')
+  local legAdapted, legErr = adapterMod.adapt({
+    fragment = '#version 300 es\nprecision highp float;\n#include "shared/hash.glsl"\nout vec4 fragColor;\nvoid main(){ fragColor = vec4(1.0); }\n',
+    legacy1x = true,
+  })
+  assert(legAdapted == nil and legErr, 'legacy 1.x adapter refuses 2.x #include headers')
+end
+
+-- Strict #include duplicate rejection, trailing-comment rejection, tracked shared/hash.glsl, and nm-include-v1 digest
+do
+  local includesMod = require('noisemaker.shaders.includes')
+  local diskHash = includesMod.readFromDisk('shared/hash.glsl')
+  assert(type(diskHash) == 'string' and diskHash == includesMod.BUILTINS['shared/hash.glsl'],
+    'tracked noisemaker/shaders/shared/hash.glsl matches builtin shared/hash.glsl byte-for-byte')
+
+  local dupOut, dupErr = includesMod.expand('#version 300 es\n#include "shared/hash.glsl"\n#include "shared/hash.glsl"\nvoid main(){}\n')
+  assert(dupOut == nil and dupErr and dupErr.detail:find('duplicate-include', 1, true),
+    'duplicate #include fails closed with duplicate-include')
+
+  local trailOut, trailErr = includesMod.expand('#version 300 es\n#include "shared/hash.glsl" // trailing\nvoid main(){}\n')
+  assert(trailOut == nil and trailErr, 'trailing comment on #include line fails closed')
+
+  local digest = assert(includesMod.digest('#include "shared/hash.glsl"\nvoid main(){}\n', {
+    stagePath = 'glsl/main.glsl',
+    resolver = function(p)
+      if p == 'shared/hash.glsl' then return 'uint h(){return 1u;}\n' end
+      return nil
+    end,
+  }))
+  assert(digest == 'd70f5102b3651409f6b64e5d6c92c6db88333a75576b16ececebbe3824efb5f0',
+    'nm-include-v1 digest matches canonical cross-engine vector, got ' .. tostring(digest))
+end
+
+-- executor.send 2.x Math.round vs legacy 1.x truncation, and uniformSpecs choice ints in both editions
+do
+  local executorMod = require('noisemaker.runtime.executor')
+  local sent = {}
+  local mockShader = {
+    hasUniform = function() return true end,
+    send = function(_, name, val) sent[name] = val end,
+  }
+  executorMod.send(mockShader, 'posHalf', 2.5, { type = 'int' }, false)
+  executorMod.send(mockShader, 'negHalf', -2.5, { type = 'int' }, false)
+  executorMod.send(mockShader, 'negTrunc', -2.7, { type = 'int' }, true)
+  executorMod.send(mockShader, 'posTrunc', 2.7, { type = 'int' }, true)
+  executorMod.send(mockShader, 'negRound', -2.7, { type = 'int' }, false)
+  assert(sent.posHalf == 3, '2.x executor.send rounds 2.5 -> 3')
+  assert(sent.negHalf == -2, '2.x executor.send rounds -2.5 -> -2')
+  assert(sent.negRound == -3, '2.x executor.send rounds -2.7 -> -3')
+  assert(sent.negTrunc == -2, 'legacy 1.x executor.send truncates -2.7 -> -2')
+  assert(sent.posTrunc == 2, 'legacy 1.x executor.send truncates 2.7 -> 2')
+
+  local g1Specs = assert(compiler.compile('search synth\nshaders 1\nnoise(seed: 1).write(o0)\nrender(o0)\n'))
+  assert(g1Specs.passes[1].uniformSpecs.seed.type == 'int', 'legacy 1.x emits uniformSpecs.seed.type == int')
+  assert(g1Specs.passes[1].uniformSpecs.type and g1Specs.passes[1].uniformSpecs.type.type == 'int',
+    'legacy 1.x emits choice-int uniformSpecs.type')
+end
+
+-- Multi-instance particle behaviors isolate private globals (global_flow_base_color, global_points_trail)
+-- while sharing cooperating particles group (global_xyz/vel/rgba). Use spatially varying noise() to drive flow().
+do
+  local gFlow = assert(compiler.compile(table.concat({
+    'search synth, points, render',
+    'noise(seed: 1).write(o1)',
+    'noise(seed: 2).pointsEmit(stateSize: x64).flow(heightTex: read(o1)).flow(heightTex: read(o1)).pointsRender().pointsRender().write(o0)',
+    'render(o0)',
+  }, '\n')))
+  local flowBases, trailOuts, xyzIns = {}, {}, {}
+  local function countKeys(t) local n = 0; for _ in pairs(t) do n = n + 1 end; return n end
+  for _, pass in ipairs(gFlow.passes) do
+    if pass.effectFunc == 'flow' then
+      for _, outTex in pairs(pass.outputs or {}) do
+        if type(outTex) == 'string' and outTex:match('^global_flow_base_color') then flowBases[outTex] = true end
+      end
+      for _, inTex in pairs(pass.inputs or {}) do
+        if type(inTex) == 'string' and inTex:match('^global_xyz') then xyzIns[inTex] = true end
+      end
+    elseif pass.effectFunc == 'pointsRender' then
+      for _, outTex in pairs(pass.outputs or {}) do
+        if type(outTex) == 'string' and outTex:match('^global_points_trail') then trailOuts[outTex] = true end
+      end
+    end
+  end
+  assert(countKeys(flowBases) == 2, 'two flow() instances must isolate global_flow_base_color')
+  assert(countKeys(trailOuts) == 2, 'two pointsRender() instances must isolate global_points_trail')
+  assert(countKeys(xyzIns) == 1, 'cooperating flow() instances share global_xyz on particleId')
 end
 
 for _, name in ipairs({'privA', 'privB', 'coopOwner', 'coopReader', 'inlineStarter'}) do

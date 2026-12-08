@@ -121,7 +121,11 @@ local function fragmentOutput(code, outIndex)
   end
 end
 local function stage(source, kind, spec)
-  local expanded, includeErr = includes.expand(source, { path = spec.path, resolver = spec.includeResolver })
+  local includeResolver = spec.includeResolver
+  if spec.legacy1x then
+    includeResolver = function() return nil end
+  end
+  local expanded, includeErr = includes.expand(source, { path = spec.path, resolver = includeResolver })
   if not expanded then
     return nil, diagnostic(includeErr.code or 'ERR_SHADER_INCLUDE', includeErr.detail or 'include expansion failed', includeErr, spec.path)
   end

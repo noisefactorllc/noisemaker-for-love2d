@@ -99,6 +99,8 @@ function M.new(graph,options,hookOverrides)
    local id=pass.program..':'..(pass.drawMode or 'fullscreen')
    if not self.programs[id] then
     local spec=copy(graph.programs[pass.program]);spec.drawMode=pass.drawMode;spec.outputs=keys(normalizedOutputs(pass))
+    local isUserPass = pass.effectNamespace == 'user' or (type(pass.effectKey) == 'string' and pass.effectKey:match('^user[./]') ~= nil)
+    if (graph.shaders ~= nil or graph.shadersEdition ~= nil) and not isUserPass then spec.legacy1x = true end
     local adapted,diag=adapter.adapt(spec)
     if not adapted then diag.stage='shader';diag.program=pass.program;diag.message=diag.message or diag.detail;error(diag,0) end
     local ok,shader=pcall(love.graphics.newShader,adapted.pixel,adapted.vertex)
@@ -393,7 +395,15 @@ function Renderer:setParameter(stepIndex,name,value)
  end
  local define,uniformName
  for _,pass in ipairs(self.graph.passes) do if pass.stepIndex==stepIndex and pass.effectKey then
-  local definition=require('noisemaker.catalog.registry').getEffect(pass.effectKey)
+  local definition
+  local legacyTag = self.graph.shadersEdition or self.graph.shaders
+  if legacyTag ~= nil then
+    local legacyEd = require('noisemaker.catalog.legacy_1x').getEdition(type(legacyTag) == 'table' and legacyTag.value or legacyTag)
+    if legacyEd then definition = legacyEd.getEffect(pass.effectKey) end
+  end
+  if not definition then
+    definition=require('noisemaker.catalog.registry').getEffect(pass.effectKey)
+  end
   local parameter=definition and definition.globals and definition.globals[name]
   if parameter and (parameter.type=='float' or parameter.type=='int' or parameter.type=='boolean' or parameter.type=='member') and type(value)=='table' and not (type(value.fn)=='function' or require('noisemaker.runtime.automation').isAutomationValue(value)) then
    return nil,{{stage='parameter',code='ERR_UNIFORM_VALUE',message='Expected scalar or automation for '..name}}
