@@ -9,7 +9,9 @@ local function set(items)
   return result
 end
 local globalTypes=set{'float','int','boolean','vec2','vec3','vec4','mat3','color','surface','volume','geometry','member','palette','button','string'}
-local uiControls=set{'slider','checkbox','dropdown','color','button','vector3','vec3'}
+local inputTextureTypes=set{'surface','volume','geometry'}
+local unsetBehaviors=set{'chain','black','own','named'}
+local uiControls=set{'slider','checkbox','dropdown','color','button','vector3','vec3','surface'}
 local uiKeys=set{'label','control','category','hidden','hint','format','buttonLabel','enabledBy','multiline','resetOnChange'}
 local enabledOps=set{'eq','neq','lt','gt','gte','lte','in','notIn'}
 local globalKeys=set{'type','default','uniform','define','choices','enum','displayOrder','min','max','step','zero','randMin','randMax','randChance','randChoices','colorModeUniform','inheritsSeed','unset','ui'}
@@ -20,15 +22,16 @@ local dimKeys=set{'param','power','multiply','default','paramDefault','screenDiv
 local formats=set{'rgba16f','rgba16float','rgba8','rgba8unorm','rgba32f','rgba32float','r8','r8unorm','r16f','r16float','r32f','r32float'}
 local drawModes=set{'points','triangles','billboards'}
 local passTypes=set{'render','compute'}
-local topKeys=set{'format','version','name','namespace','func','description','tags','globals','passes','textures','textures3d','shaders','uniformLayout','uniformLayouts','paramAliases','openCategories','defaultProgram','hidden','deprecatedBy','externalTexture','externalMesh','builtinMeshes','outputTex','outputTex3d','outputGeo','outputXyz','outputVel','outputRgba','state','uniforms','onInit','onUpdate','onDestroy','asyncInit','cooperatingGroups','tiling','tilingReason','samplingRadius','loopLevel','displayOrder','starter','is3D'}
+local topKeys=set{'format','version','name','namespace','func','description','feature','tags','globals','passes','textures','textures3d','shaders','uniformLayout','uniformLayouts','paramAliases','openCategories','defaultProgram','hidden','deprecatedBy','externalTexture','externalMesh','builtinMeshes','outputTex','outputTex3d','outputGeo','outputXyz','outputVel','outputRgba','state','uniforms','onInit','onUpdate','onDestroy','asyncInit','cooperatingGroups','tiling','tilingReason','samplingRadius','loopLevel','capabilities','includes','displayOrder','starter','is3D'}
 local cooperatingRoles=set{'owner','writer','reader','reader-writer','host-filled'}
+local cooperatingResourceRoles=set{'read','write','read-write','host-filled'}
 local tilingModes=set{'exact','overlap','none'}
 local loopLevels=set{'noise','exact'}
 local radiusPxKeys=set{'px','renderScale'}
 local radiusParamKeys=set{'param','scale','add','min','max','abs','renderScale'}
 local radiusCombineKeys=set{'max','sum','prod'}
-local pipelineInputs=set{'inputTex','inputTex3d','inputGeo','inputXyz','inputVel','inputRgba','noise','midiNoteGrid','feedback','selfTex','outputTex','none'}
-local pipelineOutputs=set{'outputTex','outputTex3d','outputXyz','outputVel','outputRgba'}
+local pipelineInputs=set{'inputTex','inputTex3d','inputGeo','inputXyz','inputVel','inputRgba','inputColor','noise','midiNoteGrid','feedback','selfTex','outputTex','none'}
+local pipelineOutputs=set{'outputTex','outputTex3d','outputXyz','outputVel','outputRgba','inputTex3d','inputGeo','inputXyz','inputVel','inputRgba'}
 local dimensionWords=set{'screen','auto','input','resolution'}
 local tags=set{'color','distort','edges','geometric','lens','noise','transform','util','sim','3d','audio','agents','antialiasing','artist','blend','blur','fractal','geometry','glitch','image','mesh','midi','palette','pattern','pixel','text','tiling','video'}
 
@@ -267,6 +270,30 @@ local function globals(globalsValue,errors,context)
       end
       for _,field in ipairs({'define','colorModeUniform'}) do
         if spec[field]~=nil and not nonempty(spec[field]) then add(errors,label .. ': "'..field..'" must be a non-empty string') end
+      end
+      if spec.unset~=nil then
+        if not inputTextureTypes[spec.type] then
+          add(errors,label .. ': "unset" is only valid for surface, volume, or geometry globals')
+        elseif type(spec.unset)~='string' or not unsetBehaviors[spec.unset] then
+          add(errors,label .. ': "unset" must be one of chain, black, own, named')
+        elseif spec.unset=='named' then
+          if not nonempty(spec.default) or spec.default=='none' or spec.default=='inputTex' then
+            add(errors,label .. ': unset "named" requires a named default resource (not "none" or "inputTex")')
+          end
+        elseif spec.unset=='black' or spec.unset=='own' then
+          if spec.default~=nil and spec.default~='none' then
+            add(errors,label .. ': unset "'..spec.unset..'" requires default "none" (got \''..tostring(spec.default)..'\')')
+          end
+        elseif spec.unset=='chain' then
+          local directChain=spec.default=='inputTex'
+          local activeFlagChain=(spec.default==nil or spec.default=='none') and nonempty(spec.colorModeUniform)
+          if not directChain and not activeFlagChain then
+            add(errors,label .. ': unset "chain" requires default "inputTex" or default "none" with colorModeUniform')
+          end
+        end
+      end
+      if object(spec.ui) and spec.ui.control=='surface' and not inputTextureTypes[spec.type] then
+        add(errors,label .. ': ui.control "surface" is only valid for surface, volume, or geometry globals')
       end
       if spec.choices~=nil then
         if not object(spec.choices) then add(errors,label .. ': "choices" must be an object mapping names to values')
@@ -536,7 +563,7 @@ local function validatePass(source,pass,index,errors,context)
       for _,attachment in ipairs(keys(pass.outputs)) do
         local ref=pass.outputs[attachment]
         if not nonempty(ref) then add(errors,label .. ": outputs['"..attachment.."'] must be a non-empty texture reference string")
-        elseif not pipelineOutputs[ref] and not ref:match('^global_') and not declared[ref] then
+        elseif not pipelineOutputs[ref] and not ref:match('^feedback_.+') and not ref:match('^global_') and not declared[ref] then
           add(errors,label .. ": outputs['"..attachment.."'] references unsupported output '"..ref.."'")
         end
       end
@@ -704,18 +731,39 @@ function M.validateEffectDefinition(def)
     add(errors,"Invalid \"loopLevel\": expected 'noise' or 'exact'")
   end
   if def.cooperatingGroups~=nil then
-    if not isArray(def.cooperatingGroups) then
-      add(errors,'"cooperatingGroups" must be an array')
+    if not isArray(def.cooperatingGroups) or #def.cooperatingGroups==0 then
+      add(errors,'"cooperatingGroups" must be a non-empty array')
     else
+      local seenGroups={}
       for idx,entry in ipairs(def.cooperatingGroups) do
         local label='cooperatingGroups['..(idx-1)..']'
         if not object(entry) then
           add(errors,label..': must be an object')
         else
           checkKeys(entry,set{'group','role','resources'},errors,label)
-          if not nonempty(entry.group) then add(errors,label..': "group" must be a non-empty string') end
-          if not cooperatingRoles[entry.role] then add(errors,label..": unknown role '"..tostring(entry.role).."'") end
-          if not object(entry.resources) then add(errors,label..': "resources" must be an object') end
+          if type(entry.group)~='string' or not entry.group:match('^[A-Za-z_][A-Za-z0-9_]*$') then
+            add(errors,label..': "group" must be a DSL identifier')
+          elseif seenGroups[entry.group] then
+            add(errors,label..": duplicate group '"..entry.group.."'")
+          else
+            seenGroups[entry.group]=true
+          end
+          if not cooperatingRoles[entry.role] then
+            add(errors,label..': "role" must be one of owner, writer, reader, reader-writer, host-filled')
+          end
+          if not object(entry.resources) or #keys(entry.resources)==0 then
+            add(errors,label..': "resources" must be a non-empty object')
+          else
+            for _,texName in ipairs(keys(entry.resources)) do
+              local access=entry.resources[texName]
+              if not texName:match('^global_.+') then
+                add(errors,label..": resource '"..texName.."' must be a global_* texture name")
+              end
+              if type(access)~='string' or not cooperatingResourceRoles[access] then
+                add(errors,label..": resource '"..texName.."' role '"..tostring(access).."' must be one of read, write, read-write, host-filled")
+              end
+            end
+          end
         end
       end
     end

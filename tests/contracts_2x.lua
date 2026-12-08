@@ -595,6 +595,61 @@ do
     })
     assert(#badLoopErrs > 0, 'Invalid loopLevel ' .. badLoop .. ' must be refused')
   end
+
+  -- Portable v2 surface ui.control, unset rules, capabilities/includes/feature/inputColor, and cooperatingGroups
+  local v2SurfacePkgErrs = effValidator.validateEffectDefinition({
+    format = 'noisemaker-portable-effect',
+    version = 2,
+    name = 'SurfacePkg',
+    namespace = 'user',
+    func = 'surfacePkg',
+    feature = 'effects',
+    includes = { 'shared/hash.glsl' },
+    capabilities = {},
+    cooperatingGroups = {
+      { group = 'bus_a', role = 'owner', resources = { global_bus = 'write' } },
+    },
+    globals = {
+      blendTex = { type = 'surface', default = 'none', unset = 'black', ui = { label = 'Blend', control = 'surface' } },
+      chainTex = { type = 'surface', default = 'inputTex', unset = 'chain' },
+      flagTex = { type = 'surface', default = 'none', colorModeUniform = 'useTex', unset = 'chain' },
+      namedTex = { type = 'surface', default = 'tex0', unset = 'named' },
+    },
+    passes = {
+      main = { program = 'main', inputs = { src = 'inputColor' }, outputs = { fragColor = 'outputTex' } },
+    },
+  })
+  assert(#v2SurfacePkgErrs == 0, 'Portable v2 surface/unset/capabilities/includes/inputColor/cooperatingGroups validates cleanly: ' .. table.concat(v2SurfacePkgErrs, '; '))
+
+  local badSurfaceAndCoopCases = {
+    { label = 'surface control on float', extra = { globals = { x = { type = 'float', default = 0, ui = { control = 'surface' } } } } },
+    { label = 'unset on float', extra = { globals = { x = { type = 'float', default = 0, unset = 'black' } } } },
+    { label = 'unknown unset mode', extra = { globals = { t = { type = 'surface', default = 'none', unset = 'transparent' } } } },
+    { label = 'unset named with none default', extra = { globals = { t = { type = 'surface', default = 'none', unset = 'named' } } } },
+    { label = 'unset black with named default', extra = { globals = { t = { type = 'surface', default = 'tex0', unset = 'black' } } } },
+    { label = 'unset chain missing inputTex/colorModeUniform', extra = { globals = { t = { type = 'surface', default = 'none', unset = 'chain' } } } },
+    { label = 'empty cooperatingGroups', extra = { cooperatingGroups = {} } },
+    { label = 'non-identifier group', extra = { cooperatingGroups = { { group = '1bad', role = 'owner', resources = { global_x = 'write' } } } } },
+    { label = 'duplicate group', extra = { cooperatingGroups = {
+      { group = 'dup', role = 'owner', resources = { global_a = 'write' } },
+      { group = 'dup', role = 'reader', resources = { global_b = 'read' } },
+    } } },
+    { label = 'non-global resource name', extra = { cooperatingGroups = { { group = 'g', role = 'owner', resources = { local_x = 'write' } } } } },
+    { label = 'invalid resource role', extra = { cooperatingGroups = { { group = 'g', role = 'owner', resources = { global_x = 'owner' } } } } },
+  }
+  for _, tc in ipairs(badSurfaceAndCoopCases) do
+    local d = {
+      format = 'noisemaker-portable-effect',
+      version = 2,
+      name = 'BadMeta',
+      namespace = 'user',
+      func = 'badMeta',
+      passes = { { name = 'main', program = 'main', inputs = {}, outputs = { fragColor = 'outputTex' } } },
+    }
+    for k, v in pairs(tc.extra) do d[k] = v end
+    local errs = effValidator.validateEffectDefinition(d)
+    assert(#errs > 0, 'Invalid surface/unset/cooperatingGroups case (' .. tc.label .. ') must be refused')
+  end
 end
 
 -- Bundled immutable legacy 1.x edition store, routing, isolation, and fail-closed checks
