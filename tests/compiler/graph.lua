@@ -390,6 +390,32 @@ do
       and v.plans[1].chain[2].args.scaleX == 3)
   end
 
+  -- A nested call through a rebound partial, and a second nested step, each bind on their own
+  do
+    local v = validateSource('search synth, mixer\nlet a = noise(5)\nlet a = a(3)\na().blendMode(tex: a(4)).write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 0, 'expected rebound-partial nested call to compile: ' .. tostring(v.diagnostics[1] and v.diagnostics[1].message))
+    assert(v.plans[1].chain[1].op == 'synth.noise' and v.plans[1].chain[1].args.type == 5
+      and v.plans[1].chain[1].args.octaves == 3)
+    assert(v.plans[1].chain[2].op == 'synth.noise' and v.plans[1].chain[2].args.type == 5
+      and v.plans[1].chain[2].args.octaves == 3 and v.plans[1].chain[2].args.scaleX == 4)
+  end
+  do
+    local v = validateSource('search synth, mixer\nlet noise = noise(5)\nnoise().blendMode(tex: noise(3)).blendMode(tex: noise(4), mix: 0.5).write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 0, 'expected two nested steps to compile: ' .. tostring(v.diagnostics[1] and v.diagnostics[1].message))
+    assert(v.plans[1].chain[2].op == 'synth.noise' and v.plans[1].chain[2].args.octaves == 5
+      and v.plans[1].chain[2].args.scaleX == 3)
+    assert(v.plans[1].chain[4].op == 'synth.noise' and v.plans[1].chain[4].args.octaves == 5
+      and v.plans[1].chain[4].args.scaleX == 4)
+    assert(v.plans[1].chain[5].op == 'mixer.blendMode' and v.plans[1].chain[5].args.mix == 0.5)
+  end
+  do
+    -- The nested call resolves under the selected namespace, not the registry default.
+    local v = validateSource('search classicNoisedeck, synth, mixer\nlet n = noise\nn().blendMode(tex: n(3)).write(o0)\nrender(o0)')
+    assert(#v.diagnostics == 0, 'expected namespace-selected nested call to compile: ' .. tostring(v.diagnostics[1] and v.diagnostics[1].message))
+    assert(v.plans[1].chain[1].op == 'classicNoisedeck.noise' and v.plans[1].chain[1].args.type == 10)
+    assert(v.plans[1].chain[2].op == 'classicNoisedeck.noise' and v.plans[1].chain[2].args.type == 3)
+  end
+
   -- Unknown and out-of-search aliases keep S001 Unknown effect on the alias name
   do
     -- 'bogus' is not an effect name in any namespace.
