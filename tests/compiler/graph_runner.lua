@@ -35,13 +35,15 @@ local function portable(value,key)
   end
   return result
 end
-local function run(source,probeStates)
+local function run(source,probeStates,pinnedEdition)
   activeProbes=probeStates
   local ok,tokens=pcall(compiler.lex,source)
   if not ok then return {status='refused',stage='lex',error=portable(tokens.diagnostic or tokens)} end
   local ast
   ok,ast=pcall(compiler.parse,tokens)
   if not ok then return {status='refused',stage='parse',error=portable(ast.diagnostic or ast)} end
+  local legacyOptions
+  local function stages()
   local validated
   ok,validated=pcall(compiler.validate,ast)
   if not ok then return {status='refused',stage='validate',error=portable(validated.diagnostic or validated)} end
@@ -49,18 +51,30 @@ local function run(source,probeStates)
     if diagnostic.severity=='error' then return {status='refused',stage='validate',validate=portable(validated),diagnostics=portable(validated.diagnostics,'diagnostics')} end
   end
   local expansion
-  ok,expansion=pcall(compiler.expand,validated)
-  if not ok then return {status='refused',stage='expand',error=portable(expansion.diagnostic or expansion)} end
-  if #expansion.errors>0 then return {status='refused',stage='expand',expand=portable(expansion),errors=portable(expansion.errors,'errors')} end
+  ok,expansion=pcall(compiler.expand,validated,legacyOptions)
+  if not ok then return {status='refused',stage='expand',validate=portable(validated),error=portable(expansion.diagnostic or expansion)} end
+  if #expansion.errors>0 then return {status='refused',stage='expand',validate=portable(validated),expand=portable(expansion),errors=portable(expansion.errors,'errors')} end
   local graph,diagnostics=compiler.compile(source)
-  if not graph then return {status='refused',stage='graph',diagnostics=portable(diagnostics,'diagnostics')} end
+  if not graph then return {status='refused',stage='graph',validate=portable(validated),diagnostics=portable(diagnostics,'diagnostics')} end
   return {status='compiled',validate=portable(validated),expand=portable(expansion),graph=portable(graph)}
+  end
+  if ast.shaders then
+    local registry=require('noisemaker.catalog.registry')
+    local legacy=require('noisemaker.catalog.legacy_1x')
+    local edition=assert(legacy.getEdition(ast.shaders.value))
+    legacyOptions={shaderCatalog=edition,strictLegacyShaders=true}
+    if pinnedEdition and pinnedEdition~=values.NULL then
+      assert(edition.edition==pinnedEdition.version and edition.revision==pinnedEdition.revision,'Native legacy edition differs from the pinned fixture lane')
+    end
+    return registry.withCatalog(legacy.overlayUserEffects(edition,registry.getAllEffects()),stages)
+  end
+  return stages()
 end
 local inputPath=os.getenv('NM_GRAPH_INPUT')
 local outputPath=os.getenv('NM_GRAPH_OUTPUT')
 assert(inputPath and outputPath,'NM_GRAPH_INPUT and NM_GRAPH_OUTPUT required')
 local f=assert(io.open(inputPath,'rb')); local input=json.decode(f:read('*a')); f:close()
 local output=values.array()
-for _,item in ipairs(input) do output[#output+1]=run(item.source,item.probeStates) end
+for _,item in ipairs(input) do output[#output+1]=run(item.source,item.probeStates,item.edition) end
 f=assert(io.open(outputPath,'wb')); f:write(json.encode(output)); f:close()
 print('graph differential runner: '..#output..' cases')

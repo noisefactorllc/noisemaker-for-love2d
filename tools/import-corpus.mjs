@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import {readFileSync,readdirSync,mkdirSync,writeFileSync,existsSync} from 'node:fs'
+import {readFileSync,readdirSync,mkdirSync,writeFileSync,existsSync,lstatSync,unlinkSync} from 'node:fs'
 import {join,resolve,relative} from 'node:path'
 import {createHash} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
@@ -14,6 +14,7 @@ if(process.argv.includes('--check')){
  console.log(`CORPUS-CHECK ${count} source-bound files`)
 }else{
  if(!source)throw Error('Set NM_SHARED_CORPUS_ROOT to the shared port repository to import its corpus')
+ const previous=existsSync(provenancePath)?JSON.parse(readFileSync(provenancePath)):{files:[]}
  const files=[]
  for(const family of ['programs','coverage','portable','timed','curated']){
   const directory=join(source,'parity',family)
@@ -32,6 +33,23 @@ if(process.argv.includes('--check')){
   if(!existsSync(sourcePath))continue
   const bytes=readFileSync(sourcePath),path='parity/upstream/'+effect.replace('/','_')+'.json'
   writeFileSync(join(project,path),bytes);files.push({path,sha256:sha(bytes),authority:effect+'/parity-case.json'})
+  const coverage='parity/coverage/'+effect.replace('/','_')+'.dsl'
+  if(!existsSync(join(source,coverage))){
+   const fixture=JSON.parse(bytes)
+   if(typeof fixture.dsl!=='string')throw Error(`Missing upstream DSL: ${effect}`)
+   mkdirSync(join(project,'parity/coverage'),{recursive:true})
+   writeFileSync(join(project,coverage),fixture.dsl)
+   files.push({path:coverage,sha256:sha(fixture.dsl),authority:effect+'/parity-case.json#dsl'})
+  }
+ }
+ const wanted=new Set(files.map(entry=>entry.path))
+ for(const entry of previous.files){
+  if(!entry.path.startsWith('parity/upstream/')||wanted.has(entry.path))continue
+  if(!/^parity\/upstream\/[A-Za-z0-9_-]+\.json$/.test(entry.path))throw Error(`Invalid upstream corpus path: ${entry.path}`)
+  const target=join(project,entry.path)
+  if(!existsSync(target))continue
+  if(!lstatSync(target).isFile()||sha(readFileSync(target))!==entry.sha256)throw Error(`Corpus changed: ${entry.path}`)
+  unlinkSync(target)
  }
  const revision=execFileSync('git',['rev-parse','HEAD'],{cwd:source,encoding:'utf8'}).trim()
  const dirty=execFileSync('git',['status','--porcelain','--','parity/programs','parity/coverage','parity/portable','parity/timed','parity/curated'],{cwd:source,encoding:'utf8'}).trim()!==''

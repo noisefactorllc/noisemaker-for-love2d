@@ -160,7 +160,7 @@ local function check()
   }
   local feedback=assert(nm.newRenderer(feedbackGraph,{width=4,height=4}))
   for frame,expected in ipairs({.3,.6}) do
-    local output,renderErrors=feedback:render({time=frame/60})
+    local output,renderErrors=feedback:render({time=frame/600})
     assert(output,renderErrors and renderErrors[1] and renderErrors[1].message)
     local data=output:newImageData()
     local red=data:getPixel(0,0)

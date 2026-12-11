@@ -5,6 +5,7 @@ import {resolve,join,extname,sep} from 'node:path'
 import {createRequire} from 'node:module'
 import {createHash} from 'node:crypto'
 import {resolveReference} from './reference.mjs'
+import {legacyReference} from './legacy-reference.mjs'
 
 // The reference browser and its GL path. NM_REFERENCE_GL=native makes Firefox render WebGL on
 // the host's OpenGL driver instead of through ANGLE, the same driver path as the native LÖVE
@@ -23,6 +24,11 @@ export function referenceBrowserPlan(env=process.env){
 export async function renderReference({cases,output,referenceRoot=process.env.NM_REFERENCE_ROOT,onProgress=()=>{},testInputReadbackFailureCaseId=null,testInputIncompleteFramebufferCaseId=null,nativeMaxTextureSize=null}){
  const plan=referenceBrowserPlan()
  const reference=await resolveReference({referenceRoot})
+ const legacySources=new Map()
+ for(const fixture of cases)if(fixture.qualification?.edition){
+  const pin=fixture.qualification.edition
+  if(!legacySources.has(pin.version))legacySources.set(pin.version,legacyReference(pin.version,{referenceRoot}))
+ }
  const fixtureAssets=new Map()
  const require=createRequire(import.meta.url)
  const browserName=plan.browserName
@@ -31,6 +37,16 @@ export async function renderReference({cases,output,referenceRoot=process.env.NM
   try{
    const pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname)
    if(pathname==='/'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><canvas id="render"></canvas>');return}
+   if(pathname==='/__authored_replay__.mjs'){res.setHeader('Content-Type','text/javascript');res.end(readFileSync(new URL('./authored-replay.mjs',import.meta.url)));return}
+   if(pathname.startsWith('/__legacy__/')){
+    const match=pathname.match(/^\/__legacy__\/([^/]+)\/(.+)$/)
+    const legacy=match&&legacySources.get(match[1])
+    if(!legacy)throw Error('Unknown legacy reference edition')
+    const path=resolve(legacy.root,match[2])
+    if(!path.startsWith(legacy.root+sep))throw Error('Legacy reference path escapes its root')
+    res.setHeader('Content-Type',extname(path)==='.js'?'text/javascript':extname(path)==='.json'?'application/json':'text/plain')
+    res.end(readFileSync(path));return
+   }
    if(pathname.startsWith('/__fixture_asset__/')){
     const asset=fixtureAssets.get(pathname.slice('/__fixture_asset__/'.length))
     if(!asset)throw Error('Unknown fixture asset')
@@ -134,7 +150,34 @@ export async function renderReference({cases,output,referenceRoot=process.env.NM
     if(choices&&Object.keys(choices).length)await enums.mergeIntoEnums(choices)
     CanvasRenderer.prototype.registerStarterOpForEffect.call({},effect)
    }
-   window.nmReference={compiler,pipeline,CanvasRenderer,enums}
+   const legacyEditions=new Map()
+   const loadLegacy=async version=>{
+    if(legacyEditions.has(version))return legacyEditions.get(version)
+    const pragma=await import('/shaders/src/runtime/shaders-pragma.js')
+    const prefix=`/__legacy__/${version}`
+    const response=await fetch(prefix+'/shaders/effects/manifest.json')
+    if(!response.ok)throw Error('Pinned legacy manifest is unavailable')
+    const manifest=await response.json()
+    const edition=pragma.createLegacyEdition(version,{kind:'host-provider',manifest})
+    edition.manifest=manifest
+    pragma.registerLegacyManifestStarterOps(edition)
+    for(const[id,entry]of Object.entries(manifest)){
+     const[namespace,name]=id.split('/')
+     const mod=await import(`${prefix}/shaders/effects/${id}/definition.js`)
+     const instance=typeof mod.default==='function'?new mod.default():mod.default
+     instance.shaders??={}
+     for(const[program,stages]of Object.entries(entry.glsl||{})){
+      const shader=instance.shaders[program]??={}
+      const base=`${prefix}/shaders/effects/${id}/glsl/${program}`
+      const load=async suffix=>{const r=await fetch(base+suffix);if(!r.ok)throw Error('Missing pinned legacy shader '+id+'/'+program+suffix);return r.text()}
+      if(stages==='combined')shader.glsl=await load('.glsl')
+      else{if(stages.v)shader.vertex=await load('.vert');if(stages.f)shader.fragment=await load('.frag')}
+     }
+     pragma.registerLegacyEffectInEdition(edition,{namespace,name,instance})
+    }
+    const result={edition,pragma};legacyEditions.set(version,result);return result
+   }
+   window.nmReference={compiler,pipeline,CanvasRenderer,enums,loadLegacy}
   },referenceCaps)
   const browserMaxTextureSize=await page.evaluate(()=>{
    const gl=document.createElement('canvas').getContext('webgl2')
@@ -166,6 +209,7 @@ export async function renderReference({cases,output,referenceRoot=process.env.NM
      return {...spec,url:'/__fixture_asset__/'+spec.sha256}
     })
     result=await page.evaluate(async fixture=>{
+     try{
      const capture=fixture.capture||{};const fullWidth=capture.width||257,fullHeight=capture.height||129
      // A tiled case renders at tile size, one tile region at a time (upstream setTileRegion).
      const tiles=capture.tiles||null
@@ -178,7 +222,9 @@ export async function renderReference({cases,output,referenceRoot=process.env.NM
       const choices=CanvasRenderer.prototype.registerEffectWithRuntime.call({},effect);if(choices)await enums.mergeIntoEnums(choices)
       CanvasRenderer.prototype.registerStarterOpForEffect.call({},effect)
      }
-     const graph=compiler.compileGraph(fixture.source)
+     const legacy=fixture.qualification?.edition?await window.nmReference.loadLegacy(fixture.qualification.edition.version):null
+     const graph=legacy?legacy.pragma.withLegacyEdition(legacy.edition,()=>compiler.compileGraph(fixture.source)):compiler.compileGraph(fixture.source)
+     if(legacy)graph.effectRegistry=new Map(legacy.edition.effects)
      const isVolumeSize=name=>name==='volumeSize'||name.startsWith('volumeSize_chain_')||name.startsWith('volumeSize_node_')
      const requestedVolumes=[]
      for(const [passIndex,pass] of graph.passes.entries())for(const [key,requested] of Object.entries(pass.uniforms||{})){
@@ -196,6 +242,7 @@ export async function renderReference({cases,output,referenceRoot=process.env.NM
      }
      let executedPasses=[]
      let attributionActive=false
+     let historyAttributionActive=false
      let targetEvidence={target:fixture.attributionTarget||null,observedPasses:0,comparablePasses:0,defaultBaselinePasses:0,changedRgbPixels:0,outputRgbPixels:0,maxRgbDelta:0,readbackErrors:0,
       stateWriteComparisons:0,stateChangedRgbPixels:0,stateOutputRgbPixels:0,maxStateRgbDelta:0,feedbackReadPasses:0}
      const contributingEffects=()=>{
@@ -252,8 +299,9 @@ export async function renderReference({cases,output,referenceRoot=process.env.NM
        return effective===requested?[]:[{passIndex,key,requested,effective}]
       })
       const executePass=p.backend.executePass
+      const stepPassIds=new Set([...(p._simulation?.stepPasses||[])].map(index=>graph.passes[index].id))
       p.backend.executePass=function(pass,state){
-       const targeted=attributionActive&&targetEvidence.target&&pass.effectKey?.replace('.', '/')===targetEvidence.target
+       const targeted=(attributionActive||(historyAttributionActive&&stepPassIds.has(pass.id)))&&targetEvidence.target&&pass.effectKey?.replace('.', '/')===targetEvidence.target
        const resolveId=id=>{
         const surface=typeof id==='string'?p.parseGlobalName(id):null
         return surface?(p.frameReadTextures.get(surface)||p.surfaces.get(surface)?.read):id
@@ -354,7 +402,8 @@ export async function renderReference({cases,output,referenceRoot=process.env.NM
        return (pass.effectFunc===func||pass.effectKey===func||pass.effectKey===effectId||pass.effectKey===effectId.replace('/','.'))&&
         (pass.effectNamespace==null||pass.effectNamespace===namespace)
       }
-      for(const spec of (fixture.loadedInputs||[]).filter(x=>x.kind==='texture'||!x.kind)){
+      const textureSpecs=(fixture.loadedInputs||[]).filter(x=>x.kind==='texture'||!x.kind)
+      const uploadTexture=async spec=>{
        const response=await fetch(spec.url);if(!response.ok)throw Error('Fixture input download failed')
        const bytes=new Uint8ClampedArray(await response.arrayBuffer())
        const image=new ImageData(bytes,spec.width,spec.height)
@@ -377,8 +426,10 @@ export async function renderReference({cases,output,referenceRoot=process.env.NM
        if(spec.binding==='imageTex'&&!spec.effect)p.setUniform('imageSize',[spec.width,spec.height])
        consumed.push({kind:spec.kind||'texture',binding:spec.binding,ids:[...ids],sha256:spec.sha256})
       }
+      if(!capture.timeline)for(const spec of textureSpecs)await uploadTexture(spec)
       const meshSpecs=(fixture.loadedInputs||[]).filter(x=>x.kind==='mesh')
       const meshes=new Set(meshSpecs.map(spec=>spec.mesh))
+      const uploadMeshes=async()=>{
       for(const mesh of meshes){
        const parts={};for(const spec of meshSpecs.filter(x=>x.mesh===mesh)){
         if(spec.component!=='uvs'&&!graph.passes.some(pass=>Object.values(pass.inputs||{}).some(id=>id===spec.binding||id.startsWith(spec.binding+'_chain_'))))throw Error('Mesh input is not consumed '+spec.binding)
@@ -391,7 +442,9 @@ export async function renderReference({cases,output,referenceRoot=process.env.NM
        if(!uploaded?.success||uploaded.vertexCount!==sample.vertexCount)throw Error('Mesh fixture upload failed '+mesh)
        consumed.push({kind:'mesh',mesh,vertexCount:uploaded.vertexCount,components:meshSpecs.filter(x=>x.mesh===mesh).map(x=>({binding:x.binding,sha256:x.sha256}))})
       }
-      let midiSnapshot=null
+      }
+      if(!capture.timeline)await uploadMeshes()
+      let midiSnapshot=null,midiState=null
       if(capture.midi){
        const {clockCount,notes}=capture.midi
        if(!Number.isInteger(clockCount)||clockCount<0||!Array.isArray(notes))throw Error('Invalid captured MIDI state')
@@ -408,6 +461,24 @@ export async function renderReference({cases,output,referenceRoot=process.env.NM
         midiSnapshot.notes.push({channel,key,velocity})
        }
        p.setMidiState(midi)
+       midiState=midi
+      }
+      const consumedMidiMessages=[]
+      const {feedMidiMessage}=await import('/__authored_replay__.mjs')
+      if(capture.timeline){
+       p.setLoopDuration(capture.timeline.loopSeconds)
+       if(capture.midiMessages.length){
+        const {MidiState}=await import('/shaders/src/runtime/external-input.js')
+        midiState=new MidiState();p.setMidiState(midiState)
+       }
+      }
+      const applyInputs=async frame=>{
+       for(const spec of textureSpecs)if((spec.afterFrame??capture.timeline.frames[0])===frame)await uploadTexture(spec)
+       for(const message of capture.midiMessages)if(message.afterFrame===frame){
+        feedMidiMessage(midiState,message.data)
+        consumedMidiMessages.push({afterFrame:frame,data:message.data})
+       }
+       if(frame===capture.timeline.frames[0])await uploadMeshes()
       }
       await p.whenAsyncInitsSettled()
       const resetEvidence=()=>{targetEvidence={target:fixture.attributionTarget||null,observedPasses:0,comparablePasses:0,defaultBaselinePasses:0,changedRgbPixels:0,outputRgbPixels:0,maxRgbDelta:0,readbackErrors:0,
@@ -427,31 +498,38 @@ export async function renderReference({cases,output,referenceRoot=process.env.NM
        for(let y=0;y<height;y++)top.set(pixels.subarray((height-1-y)*width*4,(height-y)*width*4),y*width*4)
        return {pixels:top,width,height}
       }
-      // Render the case's frames and read the capture; `final` marks the frames whose passes
-      // supply attribution evidence (the last tile of a tiled case).
+      // Simulation history contributes to the capture across frames and tiles. Stateless
+      // captures keep the final frame's attribution (the last tile of a tiled case).
       const renderAndCapture=async final=>{
-       for(let i=0;i<(capture.frames||1);i++){
-        executedPasses=[]
-        attributionActive=final&&i===(capture.frames||1)-1
-        if(attributionActive)resetEvidence()
-        p.frameIndex=(capture.frame||0)+i
-        const time=(capture.time??.25)+(capture.advanceTime?i*(capture.deltaTime??1/60):0)
-        p.syncTime(time-(capture.deltaTime??0))
-        p.render(time)
+       const history=p.hasSimulation
+       const schedule=capture.schedule||Array.from({length:capture.frames||1},(_,i)=>({frame:(capture.frame||0)+i,time:(capture.time??.25)+(capture.advanceTime?i*(capture.deltaTime??1/60):0)}))
+       for(let i=0;i<schedule.length;i++){
+        if(!history)executedPasses=[]
+        attributionActive=(history||final)&&i===schedule.length-1
+        historyAttributionActive=history
+        if(attributionActive&&!history)resetEvidence()
+        const {frame,time,afterFrame}=schedule[i]
+        p.frameIndex=frame
+        if(!capture.timeline&&!history)p.syncTime(time-(capture.deltaTime??0))
+        if(capture.timeline)await p.render(time);else p.render(time)
+        if(afterFrame!==undefined)await applyInputs(afterFrame)
        }
        if(p.backend.getName().toLowerCase()!=='webgl2')throw Error('Backend changed before capture')
        let captured=readCapture(),settled=!capture.settleMs
        if(capture.settleMs){
+        const settleTime=capture.timeline?schedule.at(-1).time:(capture.time??.25)
         const deadline=Date.now()+capture.settleMs
         while(Date.now()<deadline){
          await new Promise(resolve=>setTimeout(resolve,250))
-         executedPasses=[]
+         if(!history)executedPasses=[]
          attributionActive=false
-         p.render(capture.time??.25)
-         executedPasses=[]
-         if(final)resetEvidence()
-         attributionActive=final
-         p.render(capture.time??.25)
+         historyAttributionActive=false
+         p.render(settleTime)
+         if(!history)executedPasses=[]
+         if(final&&!history)resetEvidence()
+         attributionActive=history||final
+         historyAttributionActive=history
+         p.render(settleTime)
          const next=readCapture()
          if(next.pixels.length===captured.pixels.length&&next.pixels.every((value,index)=>value===captured.pixels[index])){captured=next;settled=true;break}
          captured=next
@@ -485,16 +563,17 @@ export async function renderReference({cases,output,referenceRoot=process.env.NM
        const colors=new Set();for(let i=0;i<captured.pixels.length;i+=4)colors.add(captured.pixels[i]+','+captured.pixels[i+1]+','+captured.pixels[i+2])
        if(colors.size<2)throw Error('Authored fixture requires color variation')
       }
-      return {status:'rendered',width:fullWidth,height:fullHeight,tiles:tiles?{size:[width,height],renderScale:tiles.renderScale??1,count:(fullWidth/width)*(fullHeight/height)}:null,gpu,backend:p.backend.getName(),pixels:Array.from(captured.pixels),passes:graph.passes.length,executedPasses:executedPasses.length,effects:[...new Set(graph.passes.map(pass=>pass.effectKey?.replace('.', '/')).filter(Boolean))],contributingEffects:contributingEffects(),targetEvidence,volumeSizeChanges,captureSurface:capture.surface||null,surfaceId:captured.surfaceId||null,settled,consumed,midiSnapshot}
+      return {status:'rendered',width:fullWidth,height:fullHeight,tiles:tiles?{size:[width,height],renderScale:tiles.renderScale??1,count:(fullWidth/width)*(fullHeight/height)}:null,gpu,backend:p.backend.getName(),pixels:Array.from(captured.pixels),passes:graph.passes.length,executedPasses:executedPasses.length,effects:[...new Set(graph.passes.map(pass=>pass.effectKey?.replace('.', '/')).filter(Boolean))],contributingEffects:contributingEffects(),targetEvidence,volumeSizeChanges,captureSurface:capture.surface||null,surfaceId:captured.surfaceId||null,settled,consumed,midiSnapshot,consumedMidiMessages}
      }finally{p.dispose()}
+     }catch(error){return {status:'failed',message:error?.message??(typeof error==='string'?error:JSON.stringify(error))}}
     },{...fixture,loadedInputs,__browserMaxTextureSize:browserMaxTextureSize,__testInputReadbackFailure:testInputReadbackFailureCaseId===fixture.id,__testInputIncompleteFramebuffer:testInputIncompleteFramebufferCaseId===fixture.id})
     const {pixels,...metadata}=result
-    writeFileSync(join(output,fixture.id+'.rgba'),Buffer.from(pixels));result=metadata
+    if(pixels)writeFileSync(join(output,fixture.id+'.rgba'),Buffer.from(pixels));result=metadata
    }catch(error){result={status:'failed',message:error.message}}
    if(browserErrors.length){result.browserErrors=browserErrors;result.status='failed';result.message=result.message||browserErrors.join(' | ')}
    results.push({id:fixture.id,...result});onProgress(results.at(-1))
   }
-  const report={authority:reference.sourceIdentity,browser:browser.version(),requestedBrowser:browserName,requestedAngleBackend:plan.angleBackend,requestedReferenceGl:plan.referenceGl,capabilities:{browserMaxTextureSize,nativeMaxTextureSize,commonMaxTextureSize},capture:'authored surface when specified, otherwise presented default framebuffer; RGBA8 top-down',cases:results}
+  const report={authority:reference.sourceIdentity,legacyAuthorities:[...legacySources.values()].map(({version,revision,sourceSha256,files})=>({version,revision,sourceSha256,files})),browser:browser.version(),requestedBrowser:browserName,requestedAngleBackend:plan.angleBackend,requestedReferenceGl:plan.referenceGl,capabilities:{browserMaxTextureSize,nativeMaxTextureSize,commonMaxTextureSize},capture:'authored surface when specified, otherwise presented default framebuffer; RGBA8 top-down',cases:results}
   writeFileSync(join(output,'reference.json'),JSON.stringify(report,null,2)+'\n')
   return report
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r))}

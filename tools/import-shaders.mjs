@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, unlinkSync } from 'node:fs'
 import { dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { resolveReference } from './reference.mjs'
@@ -69,15 +69,18 @@ for (const [name, contents] of [['manifest.json', json], ['manifest.lua', luaSou
     if (!existsSync(target) || readFileSync(target, 'utf8') !== contents) writeFileSync(target, contents)
   }
 }
-if (check) {
-  function visit(dir) {
-    if (!existsSync(dir)) return
-    for (const item of readdirSync(dir, {withFileTypes:true})) {
-      const path = join(dir, item.name)
-      if (item.isDirectory()) visit(path)
-      else if (!wanted.has(path)) throw new Error(`Stale generated shader: ${relative(destination, path).split(sep).join('/')}`)
+function visit(dir) {
+  if (!existsSync(dir)) return
+  for (const item of readdirSync(dir, {withFileTypes:true})) {
+    const path = join(dir, item.name)
+    if (item.isDirectory()) visit(path)
+    else if (!wanted.has(path)) {
+      if (check || !item.isFile() || !/\.(glsl|vert|frag)$/.test(path)) {
+        throw new Error(`Stale generated shader: ${relative(destination, path).split(sep).join('/')}`)
+      }
+      unlinkSync(path)
     }
   }
-  visit(destination)
 }
+visit(destination)
 console.log(`import-shaders: ${inventory.sources.length} byte-identical sources, ${Object.keys(sorted).length} programs${check ? ' verified' : ' written'}`)

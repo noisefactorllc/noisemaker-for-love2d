@@ -120,7 +120,7 @@
         "mixer/alphaMask",
         "filter/invert"
       ],
-      "source": "search synth, mixer, filter\ngradient().write(o0)\ngradient().alphaMask(tex: read(o0).invert()).write(o1) render(o1)",
+      "source": "search synth, mixer, filter\ngradient().write(o0)\ngradient().alphaMask(blendTex: read(o0).invert()).write(o1) render(o1)",
       "capture": null
     },
     {
@@ -392,6 +392,12 @@
       "id": "stateful-legacy-single-instance",
       "effects": ["synth/perlin", "synth/reactionDiffusion", "filter/watercolor"],
       "source": "search synth, mixer, filter, render\nperlin().write(o0)\nreactionDiffusion(zoom: x4).watercolor().write(o1)\nrender(o0)",
+      "capture": null
+    },
+    {
+      "id": "vec3-bound-components",
+      "effects": ["synth3d/noise3d", "render/renderLit3d"],
+      "source": "search synth3d, render\nlet movement = osc(type: oscKind.saw)\nnoise3d(seed: 1).renderLit3d(rotation: vec3(movement, 17, audio(band: audioBand.vol))).write(o0)\nrender(o0)",
       "capture": null
     }
   ]

@@ -2,6 +2,7 @@ local values=require('noisemaker.compiler.values')
 local registry=require('noisemaker.catalog.registry')
 local M={}
 local NULL=values.NULL
+local EXACT_INT_LIMIT=require('noisemaker.compiler.discrete_int').EXACT_INT_LIMIT
 
 local function set(items)
   local result={}
@@ -46,6 +47,9 @@ local function finite(value)
 end
 local function integer(value)
   return finite(value) and value==math.floor(value)
+end
+local function exactInteger(value)
+  return integer(value) and math.abs(value)<EXACT_INT_LIMIT
 end
 local function keys(value)
   return registry.keys(value)
@@ -102,18 +106,25 @@ local function dimSpec(spec,errors,label)
     end
     if spec.screenDivide~=nil then
       if not nonempty(spec.screenDivide) then add(errors,label .. ': "screenDivide" must be a non-empty string') end
-      if spec.default~=nil and not finite(spec.default) then add(errors,label .. ': "default" must be a finite number') end
+      if spec.default~=nil and (not finite(spec.default) or spec.default<=0) then add(errors,label .. ': "default" must be a positive finite number') end
       return
     end
     if spec.scale~=nil then
-      if not finite(spec.scale) then add(errors,label .. ': "scale" must be a finite number') end
+      if not finite(spec.scale) or spec.scale<=0 then add(errors,label .. ': "scale" must be a positive finite number') end
       if spec.clamp~=nil then
         if not object(spec.clamp) then add(errors,label .. ': "clamp" must be an object')
         else
           for _,field in ipairs({'min','max'}) do
-            if spec.clamp[field]~=nil and not finite(spec.clamp[field]) then add(errors,label .. ': "clamp.'..field..'" must be a finite number') end
+            if spec.clamp[field]~=nil and (not finite(spec.clamp[field]) or spec.clamp[field]<=0) then
+              add(errors,label .. ': "clamp.'..field..'" must be a positive finite number')
+            end
           end
-          checkKeys(spec.clamp,set{'min','max'},errors,label..'.clamp')
+          if finite(spec.clamp.min) and finite(spec.clamp.max) and spec.clamp.min>spec.clamp.max then
+            add(errors,label .. ': "clamp.min" must not exceed "clamp.max"')
+          end
+          for _,key in ipairs(keys(spec.clamp)) do
+            if key~='min' and key~='max' then add(errors,label .. ": unknown clamp field '"..key.."'") end
+          end
         end
       end
       return
@@ -129,7 +140,7 @@ local function defaultValue(spec,errors,label)
   if typeName=='float' or typeName=='palette' or typeName=='button' then
     if not finite(value) then add(errors,label .. ': "default" must be a finite number') end
   elseif typeName=='int' then
-    if not integer(value) then add(errors,label .. ': "default" must be a finite integer') end
+    if not exactInteger(value) then add(errors,label .. ': "default" must be a finite integer with |value| < '..EXACT_INT_LIMIT) end
   elseif typeName=='boolean' then
     if type(value)~='boolean' then add(errors,label .. ': "default" must be a boolean') end
   elseif typeName=='vec2' or typeName=='vec3' or typeName=='vec4' or typeName=='mat3' then
@@ -156,18 +167,27 @@ local function defaultValue(spec,errors,label)
 end
 
 local function rangeBounds(spec,errors,label)
+  local typeName=type(spec.type)=='string' and spec.type or 'unknown'
   local dims=({vec2=2,vec3=3,color=3,vec4=4,mat3=9})[spec.type] or 1
   local bound={}
   for _,field in ipairs({'min','max'}) do
     local value=spec[field]
     if value~=nil then
-      if finite(value) then bound[field]={value}
-      elseif isArray(value) then
+      if finite(value) then
+        if spec.type=='int' and not exactInteger(value) then
+          add(errors,label .. ': "'..field..'" must be a finite integer with |value| < '..EXACT_INT_LIMIT.." for type 'int'")
+        end
+        bound[field]={value}
+      elseif dims>1 and isArray(value) then
         local valid=#value==dims
         for _,number in ipairs(value) do if not finite(number) then valid=false end end
         if valid then bound[field]=value
-        else add(errors,label .. ': "'..field..'" must be an array of '..dims.." finite numbers for type '"..tostring(spec.type or 'unknown').."'") end
-      else add(errors,label .. ': "'..field..'" must be a finite number or an array of '..dims..' finite numbers') end
+        else add(errors,label .. ': "'..field..'" must be an array of '..dims.." finite numbers for type '"..typeName.."'") end
+      elseif isArray(value) then
+        add(errors,label .. ': "'..field..'" must be a finite number for scalar type '.."'"..typeName.."'")
+      else
+        add(errors,label .. ': "'..field..'" must be a finite number'..(dims>1 and (' or an array of '..dims..' finite numbers') or ''))
+      end
     end
   end
   if bound.min and bound.max then
@@ -258,6 +278,12 @@ local function globals(globalsValue,errors,context)
       for _,field in ipairs({'step','zero','randMin','randMax','randChance'}) do
         if spec[field]~=nil and not finite(spec[field]) then add(errors,label .. ': "'..field..'" must be a finite number') end
       end
+      if spec.type=='int' and spec.step~=nil and finite(spec.step) then
+        if not exactInteger(spec.step) or spec.step<=0 then
+          add(errors,label .. ': "step" must be a positive integer with value < '..EXACT_INT_LIMIT.." for type 'int'")
+        end
+      end
+      if spec.inheritsSeed~=nil and spec.inheritsSeed~=true then add(errors,label..': "inheritsSeed" must be true when present') end
       if spec.randChoices~=nil then
         local valid=isArray(spec.randChoices)
         if valid then for _,choice in ipairs(spec.randChoices) do if not finite(choice) then valid=false end end end

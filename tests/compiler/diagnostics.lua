@@ -12,8 +12,8 @@ local cases = {
   {search='synth', before='noise(ridges: ', value='#804020', after=')',
     code='S002', severity='warning', message="Argument out of range for 'ridges' in noise()",
     identifier='0.5019607843137255,0.25098039215686274,0.12549019607843137,1'},
-  {search='synth3d, render', before='noise3d(seed: 1).renderLit3d(cameraPosition: ', value='5', after=')',
-    code='S002', severity='warning', message="Argument out of range for 'cameraPosition' in renderLit3d()", identifier='5'},
+  {search='synth3d, render', before='noise3d(seed: 1).renderLit3d(rotation: ', value='5', after=')',
+    code='S002', severity='warning', message="Argument out of range for 'rotation' in renderLit3d()", identifier='5'},
 }
 
 for _, case in ipairs(cases) do
@@ -36,7 +36,7 @@ for _, source in ipairs({
   'search synth\nlet x = true\nnoise(ridges: x).write(o0)\nrender(o0)',
   'search synth\nnoise(ridges: 0).write(o0)\nrender(o0)',
   'search synth\nnoise(ridges: time).write(o0)\nrender(o0)',
-  'search synth3d, render\nnoise3d(seed: 1).renderLit3d(cameraPosition: vec3(1,2,3)).write(o0)\nrender(o0)',
+  'search synth3d, render\nnoise3d(seed: 1).renderLit3d(rotation: vec3(1,2,3)).write(o0)\nrender(o0)',
 }) do
   local result=compiler.validate(compiler.parse(compiler.lex(source)))
   assert(#result.diagnostics==0,source..': unexpected diagnostic')

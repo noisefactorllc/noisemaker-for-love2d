@@ -10,7 +10,11 @@ import {resolveReference} from './reference.mjs'
 import {authoredAttributionTarget,rgbContrast,effectEvidenceKind} from './attribution.mjs'
 import {parseParityArguments,selectParityCases} from './parity-args.mjs'
 import {boundaryCases} from './boundary.mjs'
+import {authoredReplay} from './authored-replay.mjs'
 import {isReviewed,reviewNearCase,validateNearPolicies} from './near-policy.mjs'
+import {routeFixtures} from './fixture-route.mjs'
+import {legacyOriginalCases} from './refusal-cases.mjs'
+import {verifyRefusalParity} from './refusal-parity.mjs'
 const root=resolve(import.meta.dirname,'..')
 const definitions=JSON.parse(readFileSync(join(root,'noisemaker/catalog/definitions.json')))
 const authority=await resolveReference()
@@ -29,6 +33,7 @@ const sha256=bytes=>createHash('sha256').update(bytes).digest('hex')
 const sourceEffects=source=>effects.filter(id=>new RegExp('\\b'+definitions[id].func+'\\s*\\(').test(source))
 const capture={backend:'webgl2',width:257,height:129,time:.25,deltaTime:0,frame:0,frames:8,seed:1,seedPolicy:'authored',reset:true,inputs:[]}
 const {parseOBJ}=await import(pathToFileURL(join(authority.root,'shaders/src/runtime/obj-parser.js')).href)
+const {MidiState}=await import(pathToFileURL(join(authority.root,'shaders/src/runtime/external-input.js')).href)
 // Locked mesh files packed into the position, normal and UV textures that meshLoader reads.
 const meshInputs=(meshes,id,where)=>{
  const inputs=[]
@@ -100,6 +105,7 @@ for(const family of tier==='defaults'?['coverage']:tier==='all'?['programs','cov
 }
 if(tier==='upstream'||tier==='all'||tier==='supplemental'){
  const appendAuthored=(authored,file,id,source=authored.dsl,target=authoredAttributionTarget(file,authored.effects,effects),declaredEffects=authored.effects)=>{
+  const replay=authoredReplay(authored,MidiState)
   const inputs=[]
   for(const [index,texture] of (authored.textureInputs||[]).entries()){
    const bytes=Buffer.from(texture.data)
@@ -110,7 +116,7 @@ if(tier==='upstream'||tier==='all'||tier==='supplemental'){
    for(let i=0;i<bytes.length;i+=4)if(bytes[i+3]===0)bytes[i]=bytes[i+1]=bytes[i+2]=0
    const asset=`inputs/${id}-texture${index}.rgba`
    writeFileSync(join(output,asset),bytes)
-   inputs.push({kind:'texture',effect:texture.effect,uniform:texture.uniform,binding:texture.uniform,asset,assetRoot:'capture',width:texture.width,height:texture.height,format:'rgba8',sha256:sha256(bytes),origin:'bottom-left',flipY:false})
+   inputs.push({kind:'texture',effect:texture.effect,uniform:texture.uniform,binding:texture.uniform,asset,assetRoot:'capture',width:texture.width,height:texture.height,format:'rgba8',sha256:sha256(bytes),origin:'bottom-left',flipY:false,...(texture.afterFrame===undefined?{}:{afterFrame:texture.afterFrame})})
   }
   inputs.push(...meshInputs(authored.meshInputs,id,file))
   // An authored tiles plan renders the resolution as a grid of tiles (upstream setTileRegion).
@@ -121,11 +127,17 @@ if(tier==='upstream'||tier==='all'||tier==='supplemental'){
     throw Error(`${file}: invalid tiles plan`)
    tiles={size:[tileWidth,tileHeight],renderScale}
   }
-  cases.push({id,source,effects:declaredEffects,attributionTarget:target||undefined,authored:{schemaVersion:authored.schemaVersion,sourcePath:'parity/upstream/'+file,surface:authored.surface,settleMs:authored.settleMs||0,epsilon:authored.epsilon,requireColorVariation:authored.requireColorVariation===true,textureInputs:(authored.textureInputs||[]).length,meshInputs:(authored.meshInputs||[]).length,tiles:authored.tiles},capture:{...capture,width:authored.resolution[0],height:authored.resolution[1],frames:authored.frames||8,surface:authored.surface||'o0',settleMs:authored.settleMs||0,requireColorVariation:authored.requireColorVariation===true,inputs,...(tiles?{tiles}:{})}})
+  const fixture={id,source,effects:declaredEffects,attributionTarget:target||undefined,authored:{schemaVersion:authored.schemaVersion,sourcePath:'parity/upstream/'+file,surface:authored.surface,settleMs:authored.settleMs||0,epsilon:authored.epsilon,requireColorVariation:authored.requireColorVariation===true,textureInputs:(authored.textureInputs||[]).length,meshInputs:(authored.meshInputs||[]).length,tiles:authored.tiles},capture:{...capture,width:authored.resolution[0],height:authored.resolution[1],frames:replay?.schedule.length||authored.frames||8,surface:authored.surface||'o0',settleMs:authored.settleMs||0,requireColorVariation:authored.requireColorVariation===true,inputs,...(replay||{}),...(tiles?{tiles}:{})}}
+  cases.push(fixture)
+  return fixture
  }
  if(tier==='upstream'||tier==='all')for(const file of readdirSync(join(root,'parity/upstream')).filter(x=>x.endsWith('.json')).sort()){
   const authored=JSON.parse(readFileSync(join(root,'parity/upstream',file)))
-  appendAuthored(authored,file,'upstream-'+file.slice(0,-5))
+  const id='upstream-'+file.slice(0,-5),fixture=appendAuthored(authored,file,id)
+  if(fixture.capture.timeline){
+   fixture.causalControl=id+'-control'
+   appendAuthored({...authored,requireColorVariation:false},file,fixture.causalControl,authored.control,null)
+  }
  }
  if(tier==='supplemental'||tier==='all'){
   const file='render_meshRender.json',authored=JSON.parse(readFileSync(join(root,'parity/upstream',file)))
@@ -175,9 +187,36 @@ if(tier==='upstream'||tier==='all'||tier==='supplemental'){
   cases.push({id:'supplemental-points_heightGrid-first-state',source:heightGridSource,
    effects:sourceEffects(heightGridSource),attributionTarget:'points/heightGrid',
    capture:{...capture,frames:1}})
+  const authoredViewCases=cases.filter(fixture=>fixture.attributionTarget&&fixture.id==='upstream-'+fixture.attributionTarget.replace('/','_'))
+  for(const fixture of await routeFixtures(authoredViewCases,authority)){
+   if(!fixture.qualification.features.includes('scene'))continue
+   const effect=fixture.attributionTarget
+   const authoredPath=fixture.authored.sourcePath
+   const authoredBytes=readFileSync(join(root,authoredPath))
+   const authored=JSON.parse(authoredBytes)
+   if((fixture.source.match(/^camera\([^\n]*\)\r?$/gm)||[]).length!==1)throw Error('Default-view witness requires one separate camera statement')
+   let source=fixture.source.replace(/^camera\([^\n]*\)\r?\n/m,'')
+   if(effect==='points/heightGrid')source=source.replace('gridScale: 80, heightScale: 25','gridScale: 80, heightScale: 25, heightOffset: -12.5')
+    .replace(/\.pointsBillboardRender\([^\n]*\)\.write/,
+     '.pointsRender(density: 100, intensity: 100, inputIntensity: 0, viewMode: perspective, rotation: vec3(30, 0, 0), zoom: 1).write')
+   if(effect==='render/pointsBillboardRender')source=squareSource.replace('search synth, render\n','search synth, render\nmigration 9\n')
+   const id='supplemental-default-view-'+effect.replace('/','_')
+   cases.push({...fixture,id,source,authored:undefined,qualification:undefined,
+    supplementalFrom:{path:authoredPath,sha256:sha256(authoredBytes),source:authored.dsl,migration:fixture.qualification.migration,
+     changes:effect==='points/heightGrid'?['removed camera statement','centered height offset and used pointsRender at the default camera']:
+      effect==='render/pointsBillboardRender'?['used the default-camera square-emitter witness']:['removed camera statement'],
+     ...(effect==='render/pointsBillboardRender'?{replacementBase:squareSource}:{})},
+    capture:{...fixture.capture}})
+  }
  }
 }
+cases.push(...legacyOriginalCases(cases))
 cases=selectParityCases(cases,ids)
+const routed=await routeFixtures(cases,authority)
+writeFileSync(join(output,'qualification.json'),JSON.stringify(routed.map(({id,qualification})=>({id,...qualification})),null,2)+'\n')
+const excluded=routed.filter(fixture=>fixture.qualification.status==='excluded-experimental')
+const refusal=await verifyRefusalParity({cases:routed.filter(f=>['expected-refusal','legacy-original'].includes(f.qualification.status)),projectRoot:root,output})
+cases=[...routed.filter(fixture=>fixture.qualification.status==='stable'),...refusal.pixels]
 const expected=cases.length;cases=cases.slice(0,limit)
 mkdirSync(join(output,'reference'));mkdirSync(join(output,'candidate'))
 const nativeCapabilitiesPath=join(output,'native-capabilities.json')
@@ -198,10 +237,11 @@ execFileSync(process.env.LOVE_BIN||'love',['parity/runner'],{cwd:root,env:{...pr
 const candidate=JSON.parse(readFileSync(join(output,'candidate/candidate.json')))
 if(candidate.capabilities?.nativeMaxTextureSize!==nativeMaxTextureSize||
    candidate.capabilities?.commonMaxTextureSize!==capabilities.commonMaxTextureSize)throw Error('Native runner did not honor negotiated texture limit')
-const results=[],evidenced=new Set()
-const summary={expected,executed:cases.length,exact:0,strict:0,near:0,defer:0,skip:0,fail:0,missing:expected-cases.length,uninformative:0,effects:effects.length,effects_evidenced:0}
+const results=[...excluded.map(fixture=>({id:fixture.id,bucket:'excluded-experimental',features:fixture.qualification.features})),...refusal.checks],evidenced=new Set()
+const summary={total:expected+excluded.length+refusal.checks.length,expected,executed:cases.length,refusalChecks:refusal.checks.length,excludedExperimental:excluded.length,exact:0,strict:0,near:0,defer:0,skip:0,fail:0,missing:expected-cases.length,uninformative:0,effects:effects.length,effects_evidenced:0}
 const consumedKeys=items=>(Array.isArray(items)?items:Object.values(items||{})).flatMap(item=>item.kind==='mesh'&&item.components?item.components.map(part=>part.binding+':'+part.sha256):[item.binding+':'+item.sha256]).sort()
 const volumeChangeTuples=changes=>(changes||[]).map(change=>[change.passIndex,change.key,change.requested,change.effective])
+const midiMessages=messages=>(messages||[]).map(({afterFrame,data})=>({afterFrame,data}))
 for(const fixture of cases){
  const oracle=reference.cases.find(x=>x.id===fixture.id),actual=candidate.cases.find(x=>x.id===fixture.id)
  const expectedInputs=consumedKeys(fixture.capture.inputs)
@@ -211,6 +251,9 @@ for(const fixture of cases){
  else if(oracle.width!==actual.width||oracle.height!==actual.height)result={bucket:'fail',reason:'dimensions differ'}
  else if(fixture.capture.surface&&(oracle.captureSurface!==fixture.capture.surface||actual.captureSurface!==fixture.capture.surface))result={bucket:'fail',reason:'authored surface was not captured'}
  else if(fixture.capture.settleMs&&(!oracle.settled||!actual.settled))result={bucket:'fail',reason:'authored settling requirement failed'}
+ else if(JSON.stringify(midiMessages(fixture.capture.midiMessages))!==JSON.stringify(oracle.consumedMidiMessages||[])||
+         JSON.stringify(midiMessages(fixture.capture.midiMessages))!==JSON.stringify(actual.consumedMidiMessages||[]))
+  result={bucket:'fail',reason:'scheduled MIDI messages were not consumed',reference:oracle.consumedMidiMessages,candidate:actual.consumedMidiMessages}
  else if(JSON.stringify(fixture.capture.midi||null)!==JSON.stringify(oracle.midiSnapshot||null)||
          JSON.stringify(fixture.capture.midi||null)!==JSON.stringify(actual.midiSnapshot||null))
   result={bucket:'fail',reason:'captured MIDI state differs',expected:fixture.capture.midi||null,reference:oracle.midiSnapshot||null,candidate:actual.midiSnapshot||null}
@@ -235,7 +278,7 @@ const byId=new Map(results.map(result=>[result.id,result]))
 const pixelMatch=result=>result&&['exact','strict'].includes(result.pixelBucket||result.bucket)
 for(const fixture of cases){
  const result=byId.get(fixture.id)
- if(!['exact','strict'].includes(result.bucket)||result.uninformative)continue
+ if(!pixelMatch(result)||(result.uninformative&&!fixture.capture.timeline))continue
  let control
  if(fixture.causalControl){
   const comparison=byId.get(fixture.causalControl)
@@ -249,7 +292,13 @@ for(const fixture of cases){
    readFileSync(join(output,side,fixture.id+'.rgba')),
    readFileSync(join(output,side,fixture.causalControl+'.rgba')))
   result.causalControlEvidence=control
+  if(fixture.capture.timeline&&(!matched||!['reference','candidate'].every(side=>control[side]?.changedRgbPixels>0&&control[side]?.maxRgbDelta>2))){
+   summary[result.bucket]--;summary.fail++
+   result.pixelBucket=result.bucket;result.bucket='fail';result.reason='authored timeline control did not produce a matched, different frame'
+   continue
+  }
  }
+ if(result.uninformative)continue
  const kind=effectEvidenceKind(result.targetEvidence,result.contributingEffects,control)
  if(kind){result.effectEvidenceKind=kind;evidenced.add(result.targetEvidence.target)}
 }

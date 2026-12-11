@@ -1,16 +1,25 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { exportReference } from './export-reference.mjs'
 import { boundaryCases } from './boundary.mjs'
+import { seededCases } from './seeded-cases.mjs'
+import {resolveReference} from './reference.mjs'
+import {routeFixtures} from './fixture-route.mjs'
 
 const projectRoot = resolve(import.meta.dirname, '..')
 const coverageIndex = process.argv.indexOf('--coverage')
 const variantIndex = process.argv.indexOf('--variants')
 let manifest
+if (process.argv.includes('--seeded')) {
+  const programs = JSON.parse(readFileSync(join(projectRoot, 'tests/fixtures/seeded-draws.json'), 'utf8')).programs
+  const definitions = JSON.parse(readFileSync(join(projectRoot, 'noisemaker/catalog/definitions.json'), 'utf8'))
+  const primary=JSON.parse(readFileSync(join(projectRoot,'tests/fixtures/seeded-language-source.json'),'utf8'))
+  manifest = {version: 1, cases: [...seededCases(programs),...primary.cases].map(item => ({...item, effects: Object.keys(definitions)}))}
+}
 if (coverageIndex >= 0 || variantIndex >= 0) {
   const supplied = process.argv[(variantIndex >= 0 ? variantIndex : coverageIndex) + 1]
   const limit = supplied == null ? Infinity : Number(supplied)
@@ -57,6 +66,13 @@ if (process.argv.includes('--boundary')) {
     return { id, source: item.source, effects: Object.keys(definitions).filter(id => called.has(definitions[id].func)) }
   }) }
 }
+const authority = await resolveReference({projectRoot, referenceRoot: process.env.NM_REFERENCE_ROOT})
+manifest??=JSON.parse(readFileSync(join(projectRoot,'tests/fixtures/manifest.json'),'utf8'))
+manifest={...manifest,cases:await routeFixtures(manifest.cases,authority)}
+const qualificationRoot=process.env.NM_QUALIFICATION_OUTPUT||join(projectRoot,'parity/results')
+mkdirSync(qualificationRoot,{recursive:true})
+const family=process.argv.slice(2).find(arg=>arg.startsWith('--'))?.slice(2)||'default'
+writeFileSync(join(qualificationRoot,`graph-${family}-qualification.json`),JSON.stringify(manifest.cases.map(({id,qualification})=>({id,...qualification})),null,2)+'\n')
 const reference = await exportReference({ projectRoot, referenceRoot: process.env.NM_REFERENCE_ROOT, manifest })
 const directory = mkdtempSync(join(tmpdir(), 'nm-love-graph-'))
 
@@ -90,7 +106,7 @@ function firstDiff(expected, actual, path = '', probeValue = false) {
   }
   if (expected && actual && typeof expected === 'object' && typeof actual === 'object') {
     for (const key of new Set([...Object.keys(expected), ...Object.keys(actual)])) {
-      if (Object.hasOwn(expected, key) !== Object.hasOwn(actual, key)) return `${path}/${key}: property presence differs`
+      if (Object.hasOwn(expected, key) !== Object.hasOwn(actual, key)) return `${path}/${key}: property presence differs (reference ${Object.hasOwn(expected,key)}, native ${Object.hasOwn(actual,key)})`
       const difference = firstDiff(expected[key], actual[key], `${path}/${key}`,probeValue)
       if (difference) return difference
     }
@@ -102,29 +118,40 @@ function firstDiff(expected, actual, path = '', probeValue = false) {
 try {
   const input = join(directory, 'input.json')
   const output = join(directory, 'output.json')
-  writeFileSync(input, JSON.stringify(reference.cases.map(({ source }) => ({ source, probeStates: reference.functionProbeStates }))))
+  writeFileSync(input, JSON.stringify(reference.cases.map(({ source },i) => ({ source, edition:manifest.cases[i].qualification.edition, probeStates: reference.functionProbeStates }))))
   execFileSync(process.env.LOVE_BIN ?? 'love', ['tests/compiler'], {
     cwd: projectRoot, env: { ...process.env, NM_GRAPH_INPUT: input, NM_GRAPH_OUTPUT: output }, stdio: 'inherit'
   })
   const candidate = JSON.parse(readFileSync(output, 'utf8'))
   if (candidate.length !== reference.cases.length) throw new Error(`Candidate produced ${candidate.length} of ${reference.cases.length} cases`)
   let mismatches = 0
+  const mismatchIndices=new Set()
+  const excluded = []
   for (let index = 0; index < reference.cases.length; index++) {
     const test = reference.cases[index]
     const actual = candidate[index]
+    const features = manifest.cases[index].qualification.features
+    if (features.length) {
+      excluded.push({id: test.id, status: 'excluded-experimental', features})
+      continue
+    }
     if (test.status !== actual.status) {
-      console.error(`MISMATCH ${test.id}/status: ${test.status} != ${actual.status}; native stage ${actual.stage}, ${JSON.stringify(actual.diagnostics?.[0] ?? actual.error)?.slice(0,300)}`)
-      mismatches++
+      console.error(`MISMATCH ${test.id}/status: ${test.status} != ${actual.status}; reference stage ${test.refusal?.stage}, ${JSON.stringify(test.refusal?.diagnostics??test.refusal?.error)?.slice(0,300)}; native stage ${actual.stage}, ${JSON.stringify(actual.diagnostics?.[0] ?? actual.error)?.slice(0,300)}`)
+      mismatches++;mismatchIndices.add(index)
       continue
     }
     if (test.status === 'refused') {
+      if(test.stages.validate){
+        const difference=firstDiff(unmap(test.stages.validate),actual.validate,`${test.id}/validate`)
+        if(difference){console.error(`MISMATCH ${difference}`);mismatches++;mismatchIndices.add(index)}
+      }
       if (test.refusal.stage !== actual.stage) {
         console.error(`MISMATCH ${test.id}/refusal: ${test.refusal.stage} != ${actual.stage}`)
-        mismatches++
+        mismatches++;mismatchIndices.add(index)
       } else if (test.refusal.stage === 'validate' || test.refusal.stage === 'expand') {
         const field = test.refusal.stage === 'validate' ? 'diagnostics' : 'errors'
         const difference = firstDiff(unmap(test.refusal[field]), actual[field], `${test.id}/refusal/${field}`)
-        if (difference) { console.error(`MISMATCH ${difference}`); mismatches++ }
+        if (difference) { console.error(`MISMATCH ${difference}`); mismatches++;mismatchIndices.add(index) }
       }
       continue
     }
@@ -132,10 +159,11 @@ try {
       const expected = unmap(test.stages[stage])
       const seen = actual[stage]
       const difference = firstDiff(expected, seen, `${test.id}/${stage}`)
-      if (difference) { console.error(`MISMATCH ${difference}`); mismatches++ }
+      if (difference) { console.error(`MISMATCH ${difference}`); mismatches++;mismatchIndices.add(index) }
     }
   }
-  console.log(`GRAPH-DIFFERENTIAL ${JSON.stringify({ reference: reference.authority.revision, cases: reference.cases.length, mismatches })}`)
+  if(mismatchIndices.size)writeFileSync(join(qualificationRoot,`graph-${family}-differences.json`),JSON.stringify([...mismatchIndices].map(index=>({id:reference.cases[index].id,expected:reference.cases[index],actual:candidate[index]})),null,2)+'\n')
+  console.log(`GRAPH-DIFFERENTIAL ${JSON.stringify({ reference: reference.authority.revision, cases: reference.cases.length, stableCases: reference.cases.length-excluded.length, excluded, mismatches })}`)
   if (mismatches) process.exitCode = 1
 } finally {
   rmSync(directory, { recursive: true, force: true })

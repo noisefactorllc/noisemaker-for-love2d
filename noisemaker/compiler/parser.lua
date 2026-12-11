@@ -2,7 +2,7 @@ local values = require('noisemaker.compiler.values')
 local M = {}
 local NULL = values.NULL
 local DEFAULT_NAMESPACES = {'io','classicNoisedeck','synth','mixer','filter','render','points','synth3d','filter3d','user'}
-local stages = {P001='parser',P002='parser',P003='parser',P004='parser',P005='parser',P006='parser',P007='parser',P008='parser',P009='parser',P010='parser',P014='parser'}
+local stages = {P001='parser',P002='parser',P003='parser',P004='parser',P005='parser',P006='parser',P007='parser',P008='parser',P009='parser',P010='parser',P011='parser',P012='parser',P013='parser',P014='parser'}
 local severity = {P008='warning',P009='warning',P010='warning'}
 local function set(items)
   local out={}
@@ -20,7 +20,11 @@ end
 local function join(a) return table.concat(a,', ') end
 function M.parse(tokens,options)
   options=options or {}
+  local validNamespaces=options.validNamespaces or DEFAULT_NAMESPACES
+  local validSet=set(validNamespaces)
   local current=1
+  local parsingPartLetExpression=false
+  local partLetExpressionStart
   local function peek(offset) return tokens[current+(offset or 0)] or tokens[#tokens] end
   local function advance() local token=peek(); current=current+1; return token end
   local function parserError(code,message,token,override)
@@ -58,6 +62,10 @@ function M.parse(tokens,options)
     return a
   end
   local parseAdditive, parseCall, parseChain, parseStatement, parseBlock
+  local randomFunctions=set{'rand','randInt','pick','chance','randColor','choices'}
+  local function isDeferred(node)
+    return type(node)=='table' and (node.type=='Random' or node.type=='Binary' or node.type=='Unary')
+  end
   local function toNumber(node)
     if node.type~='Number' then
       fail('P001','Expected number',{position=node.position,line=node.loc and node.loc.line,col=node.loc and node.loc.col})
@@ -152,10 +160,44 @@ function M.parse(tokens,options)
     replacement.namespace={name=namespaceName,path={namespaceName},explicit=true,source='from',resolved=namespaceName,searchOrder={namespaceName},fromOverride=true}
     return replacement
   end
+  local function isPartLetTailDot(index)
+    if not parsingPartLetExpression or tokens[index].type~='DOT' then return false end
+    local depth=0
+    for i=partLetExpressionStart,index-1 do
+      local t=tokens[i].type
+      if t=='LPAREN' or t=='LBRACKET' or t=='LBRACE' then depth=depth+1
+      elseif t=='RPAREN' or t=='RBRACKET' or t=='RBRACE' then depth=depth-1 end
+    end
+    if depth~=0 then return false end
+    local previous=index-1
+    while tokens[previous] and tokens[previous].type=='COMMENT' do previous=previous-1 end
+    return tokens[index].line>(tokens[previous] and tokens[previous].line or tokens[index].line)
+  end
+  local function isMaybeStart(index)
+    local t=tokens[index];return t and t.type=='IDENT' and t.lexeme=='maybe' and tokens[index+1] and tokens[index+1].type=='LPAREN'
+  end
+  local function maybeBodyIsTail(index)
+    local i,depth=index+1,0
+    while tokens[i] do
+      local t=tokens[i].type
+      if t=='LPAREN' then depth=depth+1 elseif t=='RPAREN' then depth=depth-1;if depth==0 then break end end
+      i=i+1
+    end
+    i=i+1
+    if not tokens[i] or tokens[i].type~='LBRACE' then return false end
+    i=i+1
+    while tokens[i] and tokens[i].type=='COMMENT' do i=i+1 end
+    return tokens[i] and tokens[i].type=='DOT' or false
+  end
+  local function toUse(call)
+    if #call.args~=1 then fail('P007',string.format('use() takes one part, and its other arguments by name, at line %d col %d',call.loc.line,call.loc.col),call.loc) end
+    return {type='Use',target=call.args[1],kwargs=call.kwargs,loc=call.loc}
+  end
   local function hasCallAfterDot(index)
     local k=index+1
     if not tokens[k] or tokens[k].type~='DOT' then return false end
     while tokens[k] and tokens[k].type=='DOT' do
+      if isPartLetTailDot(k) then return false end
       local seg=tokens[k+1]
       if not seg or not memberTypes[seg.type] then return false end
       k=k+2
@@ -169,7 +211,25 @@ function M.parse(tokens,options)
     if not exprStart[peek().type] then
       local t=peek(); fail('P001',string.format("Expected expression after '=' at line %d col %d",t.line,t.col),t)
     end
-    values.set(obj,key,parseAdditive())
+    local at=peek()
+    local value=parseAdditive()
+    if key=='_id' and type(value)=='table' and not value.loc then value.loc=locOf(at) end
+    values.set(obj,key,value)
+  end
+  local function parseFromNamespaceKeyword()
+    local token=peek()
+    if token.type=='IDENT' or not namespaceTypes[token.type] or not validSet[token.lexeme] then return nil end
+    local index=current+1
+    while tokens[index] and tokens[index].type=='COMMENT' do index=index+1 end
+    local nextType=tokens[index] and tokens[index].type
+    if nextType~='COMMA' and nextType~='RPAREN' then return nil end
+    advance()
+    local ident={type='Ident',name=token.lexeme}
+    local position=token.position
+    if position then
+      setmetatable(ident,{__index={position={line=position.line,column=position.column,start=position.start,['end']=position['end']}}})
+    end
+    return ident
   end
   parseCall=function()
     local nameToken=expect('IDENT','Expected identifier')
@@ -179,7 +239,7 @@ function M.parse(tokens,options)
     expect('LPAREN',"Expect '('")
     local args,kwargs={},values.object()
     local keyword,positional=false,false
-    local allowMixed=nameToken.lexeme=='midi' or nameToken.lexeme=='audio'
+    local allowMixed=nameToken.lexeme=='use' or nameToken.lexeme=='midi' or nameToken.lexeme=='audio'
     skipComments()
     if peek().type~='RPAREN' then
       while true do
@@ -193,7 +253,8 @@ function M.parse(tokens,options)
           if keyword and not allowMixed then
             local t=peek(); fail('P007',string.format('Cannot mix positional and keyword arguments at line %d col %d',t.line,t.col),t)
           end
-          positional=true; args[#args+1]=parseAdditive()
+          local namespace=nameToken.lexeme=='from' and #args==0 and not keyword and parseFromNamespaceKeyword() or nil
+          positional=true; args[#args+1]=namespace or parseAdditive()
         end
         skipComments()
         if peek().type~='COMMA' then break end
@@ -274,6 +335,12 @@ function M.parse(tokens,options)
       if token.lexeme=='Math' and peek(1).type=='DOT' and peek(2).type=='IDENT' and peek(2).lexeme=='PI' then
         advance();advance();advance();return {type='Number',value=math.pi,loc=locOf(token)}
       end
+      if randomFunctions[token.lexeme] and peek(1).type=='LPAREN' then
+        local call=parseCall()
+        local node={type='Random',fn=call.name,args=call.args,loc=call.loc}
+        if call.kwargs then node.kwargs=call.kwargs end
+        return node
+      end
       if peek(1).type=='LPAREN' or hasCallAfterDot(current) then
         local chain=parseChain('expression')
         return #chain==1 and chain[1] or {type='Chain',chain=chain}
@@ -316,7 +383,11 @@ function M.parse(tokens,options)
   end
   local function parseUnary()
     if peek().type=='PLUS' then advance();return parseUnary() end
-    if peek().type=='MINUS' then advance();local val=parseUnary();return {type='Number',value=negateNumber(toNumber(val)),loc=val.loc} end
+    if peek().type=='MINUS' then
+      advance();local val=parseUnary()
+      if isDeferred(val) then return {type='Unary',op='-',arg=val,loc=val.loc} end
+      return {type='Number',value=negateNumber(toNumber(val)),loc=val.loc}
+    end
     return parsePrimary()
   end
   local function parseMultiplicative()
@@ -324,7 +395,11 @@ function M.parse(tokens,options)
     while peek().type=='STAR' or peek().type=='SLASH' do
       local op=advance().type
       local right=parseUnary()
-      node={type='Number',value=op=='STAR' and multiplyNumber(toNumber(node),toNumber(right)) or toNumber(node)/toNumber(right),loc=node.loc}
+      if isDeferred(node) or isDeferred(right) then
+        node={type='Binary',op=op=='STAR' and '*' or '/',left=node,right=right,loc=node.loc}
+      else
+        node={type='Number',value=op=='STAR' and multiplyNumber(toNumber(node),toNumber(right)) or toNumber(node)/toNumber(right),loc=node.loc}
+      end
     end
     return node
   end
@@ -333,7 +408,11 @@ function M.parse(tokens,options)
     while peek().type=='PLUS' or peek().type=='MINUS' do
       local op=advance().type
       local right=parseMultiplicative()
-      node={type='Number',value=op=='PLUS' and toNumber(node)+toNumber(right) or toNumber(node)-toNumber(right),loc=node.loc}
+      if isDeferred(node) or isDeferred(right) then
+        node={type='Binary',op=op=='PLUS' and '+' or '-',left=node,right=right,loc=node.loc}
+      else
+        node={type='Number',value=op=='PLUS' and toNumber(node)+toNumber(right) or toNumber(node)-toNumber(right),loc=node.loc}
+      end
     end
     return node
   end
@@ -438,24 +517,51 @@ function M.parse(tokens,options)
     if #argDiagnostics>0 then setmetatable(node,{__index={subchainArgumentDiagnostics=argDiagnostics}}) end
     return node
   end
-  parseChain=function(context)
-    local calls={parseCall()}
+  local parseChainTail,parseMaybeTail,parseChainElement
+  parseMaybeTail=function()
+    local t=advance();expect('LPAREN',"Expect '('")
+    local probability=parseAdditive();expect('RPAREN',"Expect ')'")
+    expect('LBRACE',"Expect '{'")
+    local body=parseChainTail();expect('RBRACE',"Expect '}'")
+    return {type='MaybeTail',probability=probability,body=body,loc=locOf(t)}
+  end
+  parseChainElement=function(context)
+    local t=peek().type
+    if t=='WRITE' or t=='WRITE3D' then
+      if context=='expression' then local at=peek();fail('P005',string.format("'.write()' is only allowed in statement context at line %d col %d",at.line,at.col),at) end
+      return parseWriteCall()
+    end
+    if t=='SUBCHAIN' then return parseSubchainCall() end
+    if isMaybeStart(current) then return parseMaybeTail() end
+    local call=parseCall()
+    return call.type=='Call' and call.name=='use' and toUse(call) or call
+  end
+  parseChainTail=function()
+    local calls={}
     while true do
-      local saved=current
-      local comments=collectComments()
-      if peek().type~='DOT' then current=saved;break end
-      advance();catComments(comments,collectComments())
-      local nextType=peek().type
-      local node
-      if nextType=='WRITE' or nextType=='WRITE3D' then
-        if context=='expression' then
-          local t=peek();fail('P005',string.format("'.write()' is only allowed in statement context at line %d col %d",t.line,t.col),t)
-        end
-        node=parseWriteCall()
-      elseif nextType=='SUBCHAIN' then node=parseSubchainCall()
-      else node=parseCall() end
-      attachComments(node,comments)
-      calls[#calls+1]=node
+      local saved=current;local comments=collectComments()
+      if isMaybeStart(current) and maybeBodyIsTail(current) then
+        local tail=parseMaybeTail();attachComments(tail,comments);calls[#calls+1]=tail
+      elseif peek().type=='DOT' then
+        advance();catComments(comments,collectComments())
+        local element=parseChainElement('statement');attachComments(element,comments);calls[#calls+1]=element
+      else current=saved;break end
+    end
+    return calls
+  end
+  parseChain=function(context)
+    context=context or 'statement'
+    local head=parseCall()
+    local calls={head.type=='Call' and head.name=='use' and toUse(head) or head}
+    while true do
+      local saved=current;local comments=collectComments()
+      if context=='statement' and isMaybeStart(current) and maybeBodyIsTail(current) then
+        local tail=parseMaybeTail();attachComments(tail,comments);calls[#calls+1]=tail
+      elseif peek().type~='DOT' or context=='expression' and isPartLetTailDot(current) then current=saved;break
+      else
+        advance();catComments(comments,collectComments())
+        local node=parseChainElement(context);attachComments(node,comments);calls[#calls+1]=node
+      end
     end
     return calls
   end
@@ -475,7 +581,7 @@ function M.parse(tokens,options)
     expect('RBRACE',"Expect '}'")
     return body
   end
-  parseStatement=function()
+  parseStatement=function(inPartBody)
     local t=peek()
     if t.type=='SEARCH' then fail('P004',string.format("'search' directive is only allowed at the start of the program at line %d col %d",t.line,t.col),t) end
     if t.type=='IDENT' and t.lexeme=='shaders' and peek(1).type~='LPAREN' and peek(1).type~='DOT' then
@@ -488,7 +594,16 @@ function M.parse(tokens,options)
       if not exprStart[peek().type] then
         t=peek();fail('P001',string.format("Expected expression after '=' at line %d col %d",t.line,t.col),t)
       end
-      return {type='VarAssign',name=name,expr=parseAdditive()}
+      local previous,previousStart=parsingPartLetExpression,partLetExpressionStart
+      parsingPartLetExpression=inPartBody;partLetExpressionStart=inPartBody and current or nil
+      local expr=parseAdditive()
+      parsingPartLetExpression=previous;partLetExpressionStart=previousStart
+      return {type='VarAssign',name=name,expr=expr}
+    end
+    if isMaybeStart(current) and not maybeBodyIsTail(current) then
+      local at=advance();expect('LPAREN',"Expect '('")
+      local probability=parseAdditive();expect('RPAREN',"Expect ')'")
+      return {type='MaybeStmt',probability=probability,body=parseBlock(),loc=locOf(at)}
     end
     if t.type=='IF' then
       advance();expect('LPAREN',"Expect '('")
@@ -521,9 +636,8 @@ function M.parse(tokens,options)
   end
   local programSearchOrder
   local programShaders
+  local programSeed,programGamut,programMigration
   local programNamespace={imports={},default=NULL}
-  local validNamespaces=options.validNamespaces or DEFAULT_NAMESPACES
-  local validSet=set(validNamespaces)
   local function isShadersVersionValid(version)
     if type(version)~='string' then return false end
     local parts={}
@@ -543,13 +657,68 @@ function M.parse(tokens,options)
     local nextType=peek(1).type
     return nextType~='LPAREN' and nextType~='DOT'
   end
-  local plans,vars,render,trailingComments={},{},NULL,{}
+  local plans,vars,parts,render,trailingComments={},{},{},NULL,{}
+  local function isPartDeclStart()
+    return peek().type=='IDENT' and peek().lexeme=='part' and peek(1).type=='IDENT' and peek(2).type=='LBRACE'
+  end
+  local function parsePartDecl()
+    local t=advance();local name=advance().lexeme
+    expect('LBRACE',"Expect '{'")
+    local body=values.array()
+    while true do
+      local comments=collectComments()
+      if peek().type=='RBRACE' then break end
+      local stmt
+      if peek().type=='DOT' or isMaybeStart(current) and maybeBodyIsTail(current) then stmt={type='ChainTail',chain=parseChainTail()}
+      else stmt=parseStatement(true) end
+      attachComments(stmt,comments);body[#body+1]=stmt
+      while peek().type=='SEMICOLON' do advance() end
+    end
+    expect('RBRACE',"Expect '}'")
+    return {type='PartDecl',name=name,body=body,loc=locOf(t)}
+  end
+  local function isLiteralDirectiveStart(name)
+    local t=peek()
+    if t.type~='IDENT' or t.lexeme~=name then return false end
+    local nextType=peek(1).type
+    return nextType~='LPAREN' and nextType~='DOT'
+  end
+  local function parseLiteralDirective(name,code)
+    local t=advance()
+    if name=='seed' and programSeed~=nil or name=='gamut' and programGamut~=nil or name=='migration' and programMigration~=nil then
+      fail(code,string.format('Only one %s directive is allowed per program at line %d col %d',name,t.line,t.col),t)
+    end
+    if #plans>0 or #vars>0 or #parts>0 or render~=NULL then
+      fail(code,string.format("'%s' directive must appear before other statements at line %d col %d",name,t.line,t.col),t)
+    end
+    if not programSearchOrder then
+      fail(code,string.format("'%s' directive must follow the search directive at line %d col %d",name,t.line,t.col),t)
+    end
+    local valueToken,value=peek()
+    if name=='gamut' then
+      if valueToken.type~='IDENT' or valueToken.lexeme~='p3' then
+        fail(code,string.format('The gamut must be p3 at line %d col %d',valueToken.line,valueToken.col),valueToken)
+      end
+      value='p3'
+    else
+      local minimum=name=='seed' and 0 or 1
+      value=tonumber(valueToken.lexeme)
+      if valueToken.type~='NUMBER' or not valueToken.lexeme:match('^[0-9]+$') or not value or value<minimum or value>4294967295 then
+        local label=name=='seed' and 'seed' or 'migration revision'
+        fail(code,string.format('The %s must be a whole number from %d to 4294967295 at line %d col %d',label,minimum,valueToken.line,valueToken.col),valueToken)
+      end
+    end
+    advance()
+    local directive={value=value,loc=locOf(t)}
+    if name=='seed' then programSeed=directive elseif name=='gamut' then programGamut=directive else programMigration=directive end
+    while peek().type=='SEMICOLON' do advance() end
+  end
   local function parseShadersDirective()
     local t=advance()
     if programShaders~=nil then
       fail('P014',string.format('Only one shaders directive is allowed per program at line %d col %d',t.line,t.col),t)
     end
-    if #plans>0 or #vars>0 or render~=NULL then
+    if #plans>0 or #vars>0 or #parts>0 or render~=NULL then
       fail('P014',string.format("'shaders' directive must appear before other statements at line %d col %d",t.line,t.col),t)
     end
     if not programSearchOrder then
@@ -614,12 +783,21 @@ function M.parse(tokens,options)
       if peek().type=='EOF' then catComments(trailingComments,comments);break end
       if peek().type~='SEMICOLON' then
         if peek().type=='SEARCH' then
-          if #plans>0 or #vars>0 or render~=NULL then
+          if #plans>0 or #vars>0 or #parts>0 or render~=NULL then
             local t=peek();fail('P004',string.format("'search' directive must appear before other statements at line %d col %d",t.line,t.col),t)
           end
           parseSearchDirective()
+        elseif isLiteralDirectiveStart('seed') then
+          parseLiteralDirective('seed','P011')
+        elseif isLiteralDirectiveStart('gamut') then
+          parseLiteralDirective('gamut','P012')
+        elseif isLiteralDirectiveStart('migration') then
+          parseLiteralDirective('migration','P013')
         elseif isShadersDirectiveStart() then
           parseShadersDirective()
+        elseif isPartDeclStart() then
+          local part=parsePartDecl();attachComments(part,comments)
+          setmetatable(part,{__index={planIndex=#plans}});parts[#parts+1]=part
         elseif peek().type=='RENDER' then
           if render~=NULL then
             local t=peek();fail('P005',string.format('Duplicate render() directive at line %d col %d',t.line,t.col),t)
@@ -651,7 +829,11 @@ function M.parse(tokens,options)
   local program={type='Program',plans=plans,render=render,
     namespace={imports=programNamespace.imports,default=programNamespace.default,searchOrder=copyArray(programSearchOrder)}}
   if programShaders~=nil then program.shaders=programShaders end
+  if programSeed~=nil then program.seed=programSeed end
+  if programGamut~=nil then program.gamut=programGamut end
+  if programMigration~=nil then program.migration=programMigration end
   if #vars>0 then program.vars=vars end
+  if #parts>0 then program.parts=parts end
   if #trailingComments>0 then program.trailingComments=trailingComments end
   return program
 end

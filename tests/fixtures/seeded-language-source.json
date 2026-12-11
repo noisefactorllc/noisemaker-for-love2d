@@ -1,0 +1,293 @@
+{
+  "format": 1,
+  "revision": "74aae7c5dd3a641a74131651a82104897d57e2dc",
+  "sourcePath": "shaders/tests/test_seeded_language.mjs",
+  "sourceSha256": "a82b9e461cbd715fa19cc3c702c4917a5236d4acef7b837a09018833b64b072a",
+  "cases": [
+    {
+      "id": "core-seeded-language-126-0",
+      "source": "search synth\nseed 2\nnoise().write(o0)\nnoise(scaleY: rand(1, 10)).write(o1)",
+      "sourceLine": 126
+    },
+    {
+      "id": "core-seeded-language-128-1",
+      "source": "search synth\nseed 2\nnoise(octaves: randInt(1, 4)).write(o0)\nnoise(scaleY: rand(1, 10)).write(o1)",
+      "sourceLine": 128
+    },
+    {
+      "id": "core-seeded-language-144-2",
+      "source": "search synth, mixer\nseed 1\nnoise().write(o0)\nnoise(scaleY: rand(1, 10)).write(o3)",
+      "sourceLine": 144
+    },
+    {
+      "id": "core-seeded-language-146-3",
+      "source": "search synth, mixer\nseed 1\nlet y = noise()\ny().write(o0)\ny().write(o1)\nnoise(scaleY: rand(1, 10)).write(o3)",
+      "sourceLine": 146
+    },
+    {
+      "id": "core-seeded-language-147-4",
+      "source": "search synth, mixer\nseed 1\nlet y = noise()\nnoise().blendMode(tex: y).write(o0)\nnoise(scaleY: rand(1, 10)).write(o3)",
+      "sourceLine": 147
+    },
+    {
+      "id": "core-seeded-language-149-5",
+      "source": "search synth, mixer\nseed 1\nlet y = noise().blendMode()\nnoise().blendMode(tex: y).write(o0)\nnoise(scaleY: rand(1, 10)).write(o3)",
+      "sourceLine": 149
+    },
+    {
+      "id": "core-seeded-language-151-6",
+      "source": "search synth, mixer\nseed 1\nlet y = noise()\nlet z = y().blendMode()\nnoise().blendMode(tex: z).write(o0)\nnoise(scaleY: rand(1, 10)).write(o3)",
+      "sourceLine": 151
+    },
+    {
+      "id": "core-seeded-language-152-7",
+      "source": "search synth, mixer\nseed 1\nlet y = noise()\nlet z = y\nnoise().blendMode(tex: z).write(o0)\nnoise(scaleY: rand(1, 10)).write(o3)",
+      "sourceLine": 152
+    },
+    {
+      "id": "core-seeded-language-153-8",
+      "source": "search synth, mixer\nseed 1\nlet f = noise\nlet z = f().blendMode()\nnoise().blendMode(tex: z).write(o0)\nnoise(scaleY: rand(1, 10)).write(o3)",
+      "sourceLine": 153
+    },
+    {
+      "id": "core-seeded-language-157-9",
+      "source": "search synth, mixer\nseed 1\nnoise().blendMode(tex: noise()).write(o0)\nnoise(scaleY: rand(1, 10)).write(o3)",
+      "sourceLine": 157
+    },
+    {
+      "id": "core-seeded-language-158-10",
+      "source": "search synth, mixer\nseed 1\nlet c = noise().blendMode(tex: noise())\nnoise().blendMode(tex: c).write(o0)\nnoise().blendMode(tex: c).write(o1)\nnoise(scaleY: rand(1, 10)).write(o3)",
+      "sourceLine": 158
+    },
+    {
+      "id": "core-seeded-language-159-11",
+      "source": "search synth, mixer\nseed 1\nlet c = blendMode(tex: noise())\nnoise().c().write(o0)\nnoise().c().write(o1)\nnoise(scaleY: rand(1, 10)).write(o3)",
+      "sourceLine": 159
+    },
+    {
+      "id": "core-seeded-language-161-12",
+      "source": "search synth, mixer\nseed 1\nlet b = blendMode()\nnoise().b(tex: noise()).write(o0)\nnoise(scaleY: rand(1, 10)).write(o3)",
+      "sourceLine": 161
+    },
+    {
+      "id": "core-seeded-language-168-13",
+      "source": "search synth\nseed 1\nlet a = noise()\nlet b = noise(octaves: 2)\na(scaleY: rand(1, 10)).write(o0)\nb(scaleY: rand(1, 10)).write(o1)",
+      "sourceLine": 168
+    },
+    {
+      "id": "core-seeded-language-173-14",
+      "source": "search synth\nseed 1\nlet a = noise()\na(scaleY: rand(1, 10)).write(o0)\nlet a = noise()\na(scaleY: rand(1, 10)).write(o1)",
+      "sourceLine": 173
+    },
+    {
+      "id": "core-seeded-language-176-15",
+      "source": "search synth\nseed 1\nlet a = noise()\na(_id: \"left\", scaleY: rand(1, 10)).write(o0)\na(_id: \"right\", scaleY: rand(1, 10)).write(o1)",
+      "sourceLine": 176
+    },
+    {
+      "id": "core-seeded-language-182-16",
+      "source": "search synth, mixer\npart p {\n    let x = noise\n    let w = x().blendMode()\n    w()\n}\nuse(p, x: x).write(o0)",
+      "sourceLine": 182
+    },
+    {
+      "id": "core-seeded-language-195-17",
+      "source": "search synth\nseed 1\nlet a = noise()\na(scaleY: rand(1, 10)).write(o0)\nif (true) {\n    a(scaleY: rand(1, 10)).write(o1)\n}",
+      "sourceLine": 195
+    },
+    {
+      "id": "core-seeded-language-198-18",
+      "source": "search synth\npart p {\n    let x = noise()\n    x(scaleY: rand(1, 10)).write(o0)\n}\nuse(p, _seed: 5)\nuse(p, _seed: 5)",
+      "sourceLine": 198
+    },
+    {
+      "id": "core-seeded-language-204-19",
+      "source": "search synth\nseed 1\nlet a = noise()\na().write(o0)\nlet a = rand(1, 10)\nnoise(scaleY: a).write(o1)",
+      "sourceLine": 204
+    },
+    {
+      "id": "core-seeded-language-210-20",
+      "source": "search synth\nseed 1\nlet a = noise()\na(_id: \"left\", scaleY: rand(1, 10)).write(o0)\na(_id: \"left\", scaleY: rand(1, 10)).write(o1)\na(scaleY: rand(1, 10)).write(o2)",
+      "sourceLine": 210
+    },
+    {
+      "id": "core-seeded-language-214-21",
+      "source": "search synth\nseed 1\nlet a = noise()\na(_id: \"noise_1\", scaleY: rand(1, 10)).write(o0)\na(scaleY: rand(1, 10)).write(o1)",
+      "sourceLine": 214
+    },
+    {
+      "id": "core-seeded-language-218-22",
+      "source": "search synth\nseed 1\nlet y = noise()\npart p {\n    let x = y\n    x(scaleY: rand(1, 10)).write(o0)\n}\nuse(p, x: noise())\nlet y = 5\nuse(p, x: noise())",
+      "sourceLine": 218
+    },
+    {
+      "id": "core-seeded-language-221-23",
+      "source": "search synth\nseed 1\npart p {\n    let x = noise()\n    let z = noise()\n    x(scaleY: rand(1, 10)).write(o0)\n    z(scaleY: rand(1, 10)).write(o1)\n}\nuse(p, x: noise(), z: noise())",
+      "sourceLine": 221
+    },
+    {
+      "id": "core-seeded-language-227-24",
+      "source": "search synth\nseed 1\nlet a = noise()\npart p {\n    a(scaleY: rand(1, 10)).write(o0)\n}\nuse(p)\nuse(p)",
+      "sourceLine": 227
+    },
+    {
+      "id": "core-seeded-language-233-25",
+      "source": "search synth, mixer\nseed 1\nlet y = noise().blendMode(_id: \"blendMode_2\", tex: noise()).blendMode(tex: noise())\nnoise().blendMode(tex: y).write(o0)",
+      "sourceLine": 233
+    },
+    {
+      "id": "core-seeded-language-235-26",
+      "source": "search synth\nseed 1\nlet a = noise(_id: \"x\")\na(scaleY: rand(1, 10)).write(o0)\na(_id: \"x\", scaleY: rand(1, 10)).write(o1)",
+      "sourceLine": 235
+    },
+    {
+      "id": "core-seeded-language-238-27",
+      "source": "search synth, mixer\nseed 1\npart p {\n    let x = noise()\n    noise().blendMode(tex: x).write(o0)\n}\nuse(p, x: noise().blendMode(tex: noise()).blendMode(tex: noise()))",
+      "sourceLine": 238
+    },
+    {
+      "id": "core-seeded-language-242-28",
+      "source": "search synth\nseed 1\nlet a = noise()\npart p {\n    a(scaleY: rand(1, 10)).write(o0)\n    let a = noise()\n    a(scaleY: rand(1, 10)).write(o1)\n}\nuse(p)",
+      "sourceLine": 242
+    },
+    {
+      "id": "core-seeded-language-245-29",
+      "source": "search synth\nseed 1\npart p {\n    let x = sacredGeometry()\n    x(_id: \"noise_1\", scaleY: rand(1, 10)).write(o0)\n    x(scaleY: rand(1, 10)).write(o1)\n}\nuse(p, _id: \"u\", x: noise())",
+      "sourceLine": 245
+    },
+    {
+      "id": "core-seeded-language-248-30",
+      "source": "search synth, mixer\nseed 2\npart p {\n    let x = noise()\n    noise().blendMode(tex: x).write(o0)\n}\nuse(p, _id: \"u\", x: noise().blendMode(_id: \"blendMode_2\", tex: noise(scaleY: rand(1, 10))).blendMode(tex: noise(scaleY: rand(1, 10))))",
+      "sourceLine": 248
+    },
+    {
+      "id": "core-seeded-language-253-31",
+      "source": "search synth\nseed 1\npart p {\n    let x = noise()\n    x(scaleY: rand(1, 10)).write(o0)\n    x(scaleY: rand(1, 10)).write(o1)\n}\nuse(p, _id: \"u\", x: noise(_id: \"foo\"))",
+      "sourceLine": 253
+    },
+    {
+      "id": "core-seeded-language-258-32",
+      "source": "search synth\nseed 1\npart p {\n    let x = noise()\n    x(scaleY: rand(1, 10)).write(o0)\n    let x = noise()\n    x(scaleY: rand(1, 10)).write(o1)\n}\nuse(p, x: noise())",
+      "sourceLine": 258
+    },
+    {
+      "id": "core-seeded-language-260-33",
+      "source": "search synth, mixer\nseed 1\nlet b = blendMode()\nif (true) {\n    noise().b(tex: noise(scaleY: rand(1, 10))).write(o0)\n} else {\n    noise().b(tex: noise(scaleY: rand(1, 10))).write(o1)\n}",
+      "sourceLine": 260
+    },
+    {
+      "id": "core-seeded-language-263-34",
+      "source": "search synth\nseed 1\npart p {\n    let x = noise()\n    x(_id: \"noise_1\", scaleY: rand(1, 10)).write(o0)\n}\nuse(p, _id: \"u\")\nuse(p, _id: \"v\")",
+      "sourceLine": 263
+    },
+    {
+      "id": "core-seeded-language-268-35",
+      "source": "search synth, mixer\nseed 1\npart p {\n    let b = blendMode()\n    noise().b(tex: noise(scaleY: rand(1, 10))).write(o0)\n}\nuse(p)",
+      "sourceLine": 268
+    },
+    {
+      "id": "core-seeded-language-272-36",
+      "source": "search synth\nseed 1\nlet a = noise()\npart p {\n    let x = noise()\n    x(scaleY: rand(1, 10)).write(o0)\n}\nuse(p, _id: \"u\", x: a(_id: \"left\"))",
+      "sourceLine": 272
+    },
+    {
+      "id": "core-seeded-language-524-37",
+      "source": "search synth\nseed 1\nnoise(scaleY: rand(1, 10, seed: 3150442103)).write(o0)",
+      "sourceLine": 524
+    },
+    {
+      "id": "core-seeded-language-527-38",
+      "source": "search synth\nnoise(scaleY: rand(1, 10, seed: randInt(1, 2))).write(o0)",
+      "sourceLine": 527
+    },
+    {
+      "id": "core-seeded-language-531-39",
+      "source": "search synth\nseed 4\nif (chance(1)) {\n    noise(scaleY: rand(1, 10)).write(o0)\n}",
+      "sourceLine": 531
+    },
+    {
+      "id": "core-seeded-language-542-40",
+      "source": "search synth\nnoise(octaves: randInt(1.5, 3)).write(o0)",
+      "sourceLine": 542
+    },
+    {
+      "id": "core-seeded-language-543-41",
+      "source": "search synth\nnoise(ridges: chance(2)).write(o0)",
+      "sourceLine": 543
+    },
+    {
+      "id": "core-seeded-language-544-42",
+      "source": "search synth\nnoise(scaleY: rand(1)).write(o0)",
+      "sourceLine": 544
+    },
+    {
+      "id": "core-seeded-language-545-43",
+      "source": "search synth\nnoise(scaleY: rand(1, 2, 3)).write(o0)",
+      "sourceLine": 545
+    },
+    {
+      "id": "core-seeded-language-546-44",
+      "source": "search synth\nnoise(scaleY: rand(low: 1)).write(o0)",
+      "sourceLine": 546
+    },
+    {
+      "id": "core-seeded-language-547-45",
+      "source": "search synth\nlet rand = 1\nnoise(scaleY: rand(1, 2)).write(o0)",
+      "sourceLine": 547
+    },
+    {
+      "id": "core-seeded-language-548-46",
+      "source": "search synth, filter\nnoise().tint(color: randColor(s: 2)).write(o0)",
+      "sourceLine": 548
+    },
+    {
+      "id": "core-seeded-language-558-47",
+      "source": "search synth\nread(pick(o0, o1)).write(o2)",
+      "sourceLine": 558
+    },
+    {
+      "id": "core-seeded-language-559-48",
+      "source": "search synth\nnoise(scaleY: () => rand(1, 2)).write(o0)",
+      "sourceLine": 559
+    },
+    {
+      "id": "core-seeded-language-560-49",
+      "source": "search synth\nnoise(_skip: chance(0.5)).write(o0)",
+      "sourceLine": 560
+    },
+    {
+      "id": "core-seeded-language-561-50",
+      "source": "search synth\nlet n = noise(scaleY: rand(1, 2))\nn().write(o0)",
+      "sourceLine": 561
+    },
+    {
+      "id": "core-seeded-language-569-51",
+      "source": "search synth\nseed 7\n\nlet size = randInt(2, 6) * 10\n\nnoise(scaleX: size, scaleY: rand(1, 10))\n  .write(o0)\n\nrender(o0)",
+      "sourceLine": 569
+    },
+    {
+      "id": "core-seeded-language-570-52",
+      "source": "search synth\nseed 1\n\nnoise(scaleX: (rand(1, 2) + 3) * 2)\n  .write(o0)",
+      "sourceLine": 570
+    },
+    {
+      "id": "core-seeded-language-571-53",
+      "source": "search synth\nseed 1\n\nnoise(scaleX: 10 - (rand(1, 2) - 3))\n  .write(o0)",
+      "sourceLine": 571
+    },
+    {
+      "id": "core-seeded-language-583-54",
+      "source": "search synth\nseed 3\nnoise(seed: 1).write(o0)",
+      "sourceLine": 583
+    },
+    {
+      "id": "core-seeded-language-584-55",
+      "source": "search synth\nnoise(seed: 1).write(o0)",
+      "sourceLine": 584
+    },
+    {
+      "id": "core-seeded-language-588-56",
+      "source": "search synth\nseed 7\nnoise(scaleY: rand(1, 10)).write(o0)",
+      "sourceLine": 588
+    }
+  ]
+}

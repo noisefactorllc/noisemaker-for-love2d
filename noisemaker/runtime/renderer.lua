@@ -6,11 +6,19 @@ local inputlib=require('noisemaker.runtime.inputs')
 local hooklib=require('noisemaker.runtime.hooks')
 local resourceLib=require('noisemaker.runtime.resources')
 local preflight=require('noisemaker.runtime.preflight')
+local defaultView=require('noisemaker.runtime.default_view')
+local simulation=require('noisemaker.runtime.simulation')
+local simulationClock=require('noisemaker.runtime.simulation_clock')
 local M={}
 local Renderer={};Renderer.__index=Renderer
 local unpack=unpack or table.unpack
 local function keys(t) return graphlib.keys(t) end
 local function actual(x) return x~=nil and x~=values.NULL and x~=values.UNDEFINED end
+local function legacyGraph(graph)
+ local tag=graph and (graph.shaders or graph.shadersEdition)
+ return (type(tag)=='string' and tag:match('^1')~=nil)
+  or (type(tag)=='table' and type(tag.value)=='string' and tag.value:match('^1')~=nil)
+end
 local function copy(t) local out={};for _,k in ipairs(keys(t or {})) do if k~='__nm_order' then out[k]=t[k] end end;return out end
 local function global(id) return type(id)=='string' and id:match('^global_(.+)$') end
 local function stateSurface(name) return name=='xyz' or name=='vel' or name=='rgba' or name=='trail' or name:match('_xyz$') or name:match('_vel$') or name:match('_rgba$') or name:match('_trail$') or name:find('state',1,true) or name:find('State',1,true) or name:match('^xyz_node_%d+$') or name:match('^vel_node_%d+$') or name:match('^rgba_node_%d+$') or name:match('^points_trail_node_%d+$') or name:match('^xyz_id_') or name:match('^vel_id_') or name:match('^rgba_id_') or name:match('^points_trail_id_') end
@@ -53,7 +61,41 @@ local function gatherUniforms(graph)
  local out={};for _,pass in ipairs(graph.passes) do for _,k in ipairs(keys(pass.uniforms)) do out[k]=pass.uniforms[k] end end;return out
 end
 function Renderer:_allocate(w,h,previous)
- return resourceLib.allocate(self.graph,w,h,self.uniforms,previous,self.texturePooling)
+ local plan=not legacyGraph(self.graph) and simulation.analyze(self.graph,w,h,self.uniforms) or nil
+ local resources=resourceLib.allocate(self.graph,w,h,self.uniforms,previous,self.texturePooling,plan and plan.heldTextures)
+ resources.simulation=plan
+ return resources
+end
+local function resetRecreatedSimulation(self,previous,resources)
+ if not self._simulationClock or not previous then return end
+ for id in pairs(resources.simulation and resources.simulation.clearKeys or {}) do
+  local name=id:match('^global:(.+)$')
+  local spec=self.graph.textures and self.graph.textures[name and 'global_'..name or id] or {}
+  if spec.persistent~=true then
+   local before=name and previous.surfaces[name] or previous.textures[id]
+   local after=name and resources.surfaces[name] or resources.textures[id]
+   local changed=name and before and after and (before.read~=after.read or before.write~=after.write)
+    or not name and before~=after
+   if changed then
+    self._simulationClock:reset();self._stepSurfaceStart=nil;self._drawSurfaceStart=nil
+    return
+   end
+  end
+ end
+end
+local function swapPhaseSurfaces(self,names,previous,reads,writes)
+ local starts={}
+ for name in pairs(names) do
+  if not (stateSurface(name) or self.feedbackSurfaces[name] or self.persistentSurfaces[name]) then
+   local prior=previous and previous[name]
+   local read,write=reads[name],writes[name]
+   if prior and ((read==prior.read and write==prior.write) or (read==prior.write and write==prior.read)) then
+    reads[name],writes[name]=prior.write,prior.read
+   end
+   if reads[name] and writes[name] then starts[name]={read=reads[name],write=writes[name]} end
+  end
+ end
+ return starts
 end
 local function normalizedOutputs(pass)
  local out=values.object()
@@ -100,7 +142,7 @@ function M.new(graph,options,hookOverrides)
    if not self.programs[id] then
     local spec=copy(graph.programs[pass.program]);spec.drawMode=pass.drawMode;spec.outputs=keys(normalizedOutputs(pass))
     local isUserPass = pass.effectNamespace == 'user' or (type(pass.effectKey) == 'string' and pass.effectKey:match('^user[./]') ~= nil)
-    if (graph.shaders ~= nil or graph.shadersEdition ~= nil) and not isUserPass then spec.legacy1x = true end
+    if legacyGraph(graph) and not isUserPass then spec.legacy1x = true end
     local adapted,diag=adapter.adapt(spec)
     if not adapted then diag.stage='shader';diag.program=pass.program;diag.message=diag.message or diag.detail;error(diag,0) end
     local ok,shader=pcall(love.graphics.newShader,adapted.pixel,adapted.vertex)
@@ -258,6 +300,14 @@ function Renderer:render(frame)
   for _,entry in pairs(self.externalSources) do if entry.converted then flipInto(entry.texture,entry.converted,self) end end
   local time=frame.time or 0;local delta=frame.deltaTime
   if delta==nil then delta=self.hasTimeReference and time-self.lastTime or 0;if delta<0 then delta=delta+1 end end
+  local plan=self.resources.simulation
+  local simulated=plan and next(plan.stepPasses)~=nil
+  local tick
+  if simulated then
+   self._simulationClock=self._simulationClock or simulationClock.new()
+   tick=self._simulationClock:advance(time,{stopped=true})
+   delta=tick.deltaTime
+  end
   local globals=copy(self.uniforms)
   local inputUniforms,inputTextures,externalState=self.inputManager:update(frame)
   for name,spec in pairs(inputTextures) do globals[name]=self:_upload(name,spec.data,spec.width,spec.height,spec.format,false,self.uploads) end
@@ -272,25 +322,50 @@ function Renderer:render(frame)
   globals.tileOffset=tile and {tile.offset[1],tile.offset[2]} or {0,0};globals.fullResolution={fullWidth,fullHeight}
   globals.aspect=fullWidth/fullHeight;globals.aspectRatio=globals.aspect;globals.aspectInv=1/globals.aspect
   globals.invFullResolution={1/fullWidth,1/fullHeight};globals.renderScale=tile and tile.renderScale or 1
+  self._defaultView=self._defaultView or defaultView.new()
+  defaultView.writeGlobals(self._defaultView,globals,self.width,self.height,tile)
   globals.midiClockCount=frame.midiClockCount or inputUniforms.midiClockCount or 0
   for _,key in ipairs({'audioWaveform','audioSpectrum','midiNoteGrid'}) do if frame[key] then globals[key]=frame[key] end end
   local reads,writes={},{};for name,s in pairs(self.resources.surfaces) do reads[name]=s.read;writes[name]=s.write end
   local count=0
-  for _,pass in ipairs(self.graph.passes) do
-   local uniforms=self:_resolved(pass,time,globals,externalState)
+  local written={}
+  local function execute(pass,passTime)
+   local uniforms=self:_resolved(pass,passTime,globals,externalState)
    for name,value in pairs(hookUniforms[pass.effectKey] or hookUniforms[type(pass.effectKey)=='string' and pass.effectKey:gsub('%.','/') or ''] or {}) do if not actual(uniforms[name]) then uniforms[name]=value end end
    if not skip(pass,uniforms,globals) then
     local repeats=repeatCount(pass,uniforms,globals)
     for _=1,repeats do
      self:_execute(pass,uniforms,globals,reads,writes);count=count+1
+     if simulated then
+      for _,id in pairs(normalizedOutputs(pass)) do local name=global(id);if name then written[name]=true end end
+     end
      if repeats>1 then for _,id in ipairs((function()local outputs,out=normalizedOutputs(pass),{};for _,k in ipairs(keys(outputs))do out[#out+1]=outputs[k]end;return out end)()) do local name=global(id);if name then local s=self.resources.surfaces[name];s.read,s.write=reads[name],writes[name] end end end
     end
    end
   end
+  if simulated then
+   if tick.start then self._stepSurfaceStart=nil;self._drawSurfaceStart=nil end
+   self._drawSurfaceStart=swapPhaseSurfaces(self,plan.drawSurfaces,self._drawSurfaceStart,reads,writes)
+   local firstFrame=self._simulationClock.stepsSinceStart-#tick.steps
+   for index,step in ipairs(tick.steps) do
+    self._stepSurfaceStart=swapPhaseSurfaces(self,plan.stepSurfaces,self._stepSurfaceStart,reads,writes)
+    local stepTime=self._simulationClock:stepTime(step)
+    globals.time=stepTime;globals.deltaTime=self._simulationClock.stepSize;globals.frame=firstFrame+index-1
+    for passIndex,pass in ipairs(self.graph.passes) do if plan.stepPasses[passIndex] then execute(pass,stepTime) end end
+   end
+   globals.time=time;globals.deltaTime=delta;globals.frame=frame.frame or self.frameIndex
+   for passIndex,pass in ipairs(self.graph.passes) do if not plan.stepPasses[passIndex] then execute(pass,time) end end
+  else
+   for _,pass in ipairs(self.graph.passes) do execute(pass,time) end
+  end
   resourceLib.generateMipmaps(self.graph,self.resources)
   local output=reads[self.graph.renderSurface or 'o0']
   if not output then fail('ERR_RENDER_SURFACE','Graph has no render surface') end
-  for name,s in pairs(self.resources.surfaces) do if stateSurface(name) or self.feedbackSurfaces[name] or self.persistentSurfaces[name] then s.read,s.write=reads[name],writes[name] else s.read,s.write=s.write,s.read end end
+  if simulated then
+   for name in pairs(written) do local s=self.resources.surfaces[name];if s then s.read,s.write=reads[name],writes[name] end end
+  else
+   for name,s in pairs(self.resources.surfaces) do if stateSurface(name) or self.feedbackSurfaces[name] or self.persistentSurfaces[name] then s.read,s.write=reads[name],writes[name] else s.read,s.write=s.write,s.read end end
+  end
   local presented=self.resources.textures.__present
   love.graphics.setCanvas(presented);love.graphics.setShader();love.graphics.setDepthMode();love.graphics.setMeshCullMode('none');love.graphics.setBlendMode('replace','premultiplied')
   love.graphics.draw(output,0,self.height,0,self.width/output:getWidth(),-self.height/output:getHeight())
@@ -517,10 +592,11 @@ function Renderer:setParameter(stepIndex,name,value)
   for _,entry in pairs(stagedUploads) do entry.texture:release() end
   return nil,diagnostics
  end
- if nextResources then local previous=self.resources;self.resources=nextResources;resourceLib.release(previous,nextResources) end
+ if nextResources then local previous=self.resources;self.resources=nextResources;resetRecreatedSimulation(self,previous,nextResources);resourceLib.release(previous,nextResources) end
  if nextHooks then self.hooks:release();self.hooks=nextHooks end
  for id,entry in pairs(stagedUploads) do if self.uploads[id] then self.uploads[id].texture:release() end;self.uploads[id]=entry end
  self.output=nil
+ if self._simulationClock then self._simulationClock:markEdit() end
  return true
 end
 function Renderer:resize(w,h)
@@ -541,6 +617,7 @@ function Renderer:resize(w,h)
    newHooks:setMediaDimensions('synth/media',self.hooks.mediaWidth,self.hooks.mediaHeight)
   end
   self.resources=resources;self.width=w;self.height=h;self.output=nil;self.frameReadTextures=nil
+  resetRecreatedSimulation(self,previous,resources)
   self:_retireFullscreenMeshes()
   self.hooks:release();self.hooks=newHooks
   for _,entry in pairs(self.uploads) do entry.texture:release() end;self.uploads=uploads
@@ -556,7 +633,10 @@ function Renderer:reset()
     else love.graphics.setCanvas(texture);love.graphics.clear(0,0,0,0) end
    end
   end
-  love.graphics.setCanvas();self.frameIndex=0;self.lastTime=0;self.hasTimeReference=false;self.output=nil;self.frameReadTextures=nil;return true
+  love.graphics.setCanvas();self.frameIndex=0;self.lastTime=0;self.hasTimeReference=false;self.output=nil;self.frameReadTextures=nil
+  if self._simulationClock then self._simulationClock:reset() end
+  self._stepSurfaceStart=nil;self._drawSurfaceStart=nil
+  return true
  end)
 end
 function Renderer:copyTo(destination)

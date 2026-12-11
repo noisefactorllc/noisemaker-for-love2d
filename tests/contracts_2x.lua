@@ -6,6 +6,12 @@ local includes = require('noisemaker.shaders.includes')
 local adapter = require('noisemaker.shaders.adapter')
 local registry = require('noisemaker.catalog.registry')
 local effectValidator = require('noisemaker.catalog.effect_validator')
+require('tests.compiler.f_language')
+require('tests.compiler.f_resources')
+require('tests.compiler.f_state')
+require('tests.compiler.f_nonfinite')
+require('tests.compiler.f_view_defaults')
+require('tests.compiler.f_simulation')
 
 local function hasCode(diags, code, severity)
   for _, d in ipairs(diags or {}) do
@@ -173,6 +179,8 @@ do
   assert(c7.ok and c7.value == 3 and not c7.clamped, 'non-finite bounds must be ignored')
   local c8 = discreteInt.coerce(-5, -math.huge, 0 / 0)
   assert(c8.ok and c8.value == -5 and not c8.clamped, 'non-finite bounds must not clamp')
+
+  require('tests.compiler.discrete_int_bounds')
 
   local vOk = compiler.validate(compiler.parse(compiler.lex('search synth\nnoise(octaves: 2.6).write(o0)\nrender(o0)')))
   assert(vOk.plans[1].chain[1].args.octaves == 3 and #vOk.diagnostics == 0)
@@ -409,7 +417,7 @@ do
   local valuesMod = require('noisemaker.compiler.values')
   local rendererMod = require('noisemaker.runtime.renderer')
   local ng = assert(compiler.compile('search synth\nnoise(seed: 1).write(o0)\nrender(o0)'))
-  assert(ng.shaders == nil, '2.x compiled graph omits shaders field')
+  assert(ng.shaders == valuesMod.NULL, '2.x compiled graph carries null without a shaders pragma')
   local seedSpec = ng.passes[1].uniformSpecs and ng.passes[1].uniformSpecs.seed
   assert(seedSpec and seedSpec.type == 'int', '2.x uniformSpecs emits type="int" for int globals')
 
@@ -765,7 +773,7 @@ do
     'nm-include-v1 digest matches canonical cross-engine vector, got ' .. tostring(digest))
 end
 
--- executor.send 2.x Math.round vs legacy 1.x truncation, and uniformSpecs choice ints in both editions
+-- Integer sends retain legacy truncation; conditional selectors share the rounded value.
 do
   local executorMod = require('noisemaker.runtime.executor')
   local sent = {}
@@ -786,8 +794,21 @@ do
 
   local g1Specs = assert(compiler.compile('search synth\nshaders 1\nnoise(seed: 1).write(o0)\nrender(o0)\n'))
   assert(g1Specs.passes[1].uniformSpecs.seed.type == 'int', 'legacy 1.x emits uniformSpecs.seed.type == int')
-  assert(g1Specs.passes[1].uniformSpecs.type and g1Specs.passes[1].uniformSpecs.type.type == 'int',
-    'legacy 1.x emits choice-int uniformSpecs.type')
+  assert(g1Specs.passes[1].uniformSpecs.type==nil,
+    'legacy nonconditional choice selectors omit uniformSpecs')
+  assert(registry.registerEffect({name='Conditional choice witness',namespace='user',func='conditionalChoiceWitness',starter=true,
+    globals={mode={type='int',default=1,min=0,max=2,choices={off=0,on=1,two=2},uniform='mode'}},
+    passes={{program='main',inputs={},outputs={color='outputTex'},conditions={runIf={{uniform='mode',equals=1}}}}},
+    shaders={main={glsl='uniform int mode;out vec4 fragColor;void main(){fragColor=vec4(float(mode));}'}}}))
+  local conditional=assert(compiler.compile('search user\nshaders 1\nconditionalChoiceWitness().write(o0)\nrender(o0)'))
+  local spec=conditional.passes[1].uniformSpecs.mode
+  assert(spec and spec.type=='int' and spec.legacyRound==true and spec.min==0 and spec.max==2,
+    'legacy conditional choices declare a shared rounding spec')
+  local constant={type='Oscillator',oscType=0,min=.75,max=.75,speed=0,offset=0,seed=1}
+  local rounded=require('noisemaker.runtime.automation').resolve(constant,0,spec,nil,{legacy1x=true})
+  assert(rounded==2,'legacy conditional choice rounds a half value before pass selection')
+  executorMod.send(mockShader,'conditional',rounded,{type='int'},false)
+  assert(sent.conditional==rounded,'legacy conditional shader receives the pass-selection value')
 end
 
 -- Multi-instance particle behaviors isolate private globals (global_flow_base_color, global_points_trail)

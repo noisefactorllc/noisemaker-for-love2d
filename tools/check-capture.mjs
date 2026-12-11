@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { renderReference } from './render-reference.mjs'
 import { gradePixels } from './grade.mjs'
+import { rgbContrast } from './attribution.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const capture = { backend: 'webgl2', width: 32, height: 24, surface: 'o0', frames: 1,
@@ -34,8 +35,8 @@ const cases = [
     attributionTarget: 'filter/invert', capture: { ...capture, seedPolicy: 'authored' } },
   { id: 'incomplete-input-readback', source: 'search synth, filter\nnoise(seed: 7).invert().write(o0)\nrender(o0)',
     attributionTarget: 'filter/invert', capture: { ...capture, seedPolicy: 'authored' } },
-  { id: 'default-cell-noise', source: coverageSource('classicNoisedeck_cellNoise'),
-    attributionTarget: 'classicNoisedeck/cellNoise', capture: { ...capture, seedPolicy: 'authored' } },
+  { id: 'default-cell', source: 'search synth\ncell().write(o0)\nrender(o0)',
+    attributionTarget: 'synth/cell', capture: { ...capture, seedPolicy: 'authored' } },
   { id: 'default-shapes-3d', source: coverageSource('classicNoisedeck_shapes3d'),
     attributionTarget: 'classicNoisedeck/shapes3d', capture: { ...capture, seedPolicy: 'authored' } },
   { id: 'default-subdivide', source: coverageSource('synth_subdivide'),
@@ -71,7 +72,10 @@ try {
   })
   const { maxTextureSize: nativeMaxTextureSize } = JSON.parse(readFileSync(nativeCapabilitiesPath, 'utf8'))
   if (!Number.isSafeInteger(nativeMaxTextureSize) || nativeMaxTextureSize < 1) throw Error('Invalid native capability probe')
-  const reference = await renderReference({ cases, output: referenceDir,
+  const rejectedCase = { id: 'rejected-color-variation',
+    source: 'search synth\nsolid(color: #404040).write(o0)\nrender(o0)',
+    capture: { ...capture, seedPolicy: 'authored', requireColorVariation: true } }
+  const reference = await renderReference({ cases: [rejectedCase, ...cases], output: referenceDir,
     nativeMaxTextureSize, testInputReadbackFailureCaseId: 'failed-input-readback',
     testInputIncompleteFramebufferCaseId: 'incomplete-input-readback' })
   const manifest = join(directory, 'cases.json')
@@ -82,6 +86,11 @@ try {
   const candidate = JSON.parse(readFileSync(join(candidateDir, 'candidate.json'), 'utf8'))
   const bytes = (side, id) => readFileSync(join(side, id + '.rgba'))
   let errors = 0
+  const rejected = reference.cases.find(item => item.id === rejectedCase.id)
+  if (rejected?.status !== 'failed' || !rejected.message?.includes('requires color variation')) {
+    console.error('CAPTURE-CONTRACT-FAIL expected color-variation rejection was not recorded', rejected)
+    errors++
+  }
   const caps = reference.capabilities
   if (!Number.isSafeInteger(caps?.browserMaxTextureSize) || caps.browserMaxTextureSize < 1 ||
     caps.nativeMaxTextureSize !== nativeMaxTextureSize ||
@@ -161,7 +170,7 @@ try {
       { readable: readable?.targetEvidence, failed: failedReadback?.targetEvidence, incomplete: incompleteReadback?.targetEvidence })
     errors++
   }
-  for (const id of ['default-cell-noise', 'default-shapes-3d', 'default-subdivide']) {
+  for (const id of ['default-shapes-3d', 'default-subdivide']) {
     const oracle = reference.cases.find(item => item.id === id)
     if (!validEvidence(oracle?.targetEvidence) || oracle.targetEvidence.defaultBaselinePasses !== 1) {
       console.error('CAPTURE-CONTRACT-FAIL transparent default input lacked causal evidence',
@@ -169,17 +178,24 @@ try {
       errors++
     }
   }
+  const cell = reference.cases.find(item => item.id === 'default-cell')
+  if (!cell?.targetEvidence?.observedPasses || !cell.targetEvidence.outputRgbPixels ||
+    cell.targetEvidence.readbackErrors !== 0 || cell.targetEvidence.defaultBaselinePasses !== 0) {
+    console.error('CAPTURE-CONTRACT-FAIL cell producer was not observed without an input baseline', cell)
+    errors++
+  }
   const activeRoll = reference.cases.find(item => item.id === 'roll-held-notes')
   const emptyRoll = reference.cases.find(item => item.id === 'roll-empty-notes')
   const activeSnapshot = { clockCount: 24, notes: rollNotes }
   const emptySnapshot = { clockCount: 24, notes: [] }
-  if (!validEvidence(activeRoll?.targetEvidence) || emptyRoll?.targetEvidence?.changedRgbPixels !== 0 ||
+  const rollContrast = [referenceDir, candidateDir].map(side => rgbContrast(
+    bytes(side, 'roll-held-notes'), bytes(side, 'roll-empty-notes')))
+  if (!validEvidence(activeRoll?.targetEvidence) || emptyRoll?.targetEvidence?.readbackErrors !== 0 ||
     JSON.stringify(activeRoll?.midiSnapshot) !== JSON.stringify(activeSnapshot) ||
     JSON.stringify(emptyRoll?.midiSnapshot) !== JSON.stringify(emptySnapshot) ||
     JSON.stringify(candidate.cases.find(item => item.id === 'roll-held-notes')?.midiSnapshot) !== JSON.stringify(activeSnapshot) ||
     JSON.stringify(candidate.cases.find(item => item.id === 'roll-empty-notes')?.midiSnapshot) !== JSON.stringify(emptySnapshot) ||
-    bytes(referenceDir, 'roll-held-notes').equals(bytes(referenceDir, 'roll-empty-notes')) ||
-    bytes(candidateDir, 'roll-held-notes').equals(bytes(candidateDir, 'roll-empty-notes'))) {
+    rollContrast.some(contrast => !contrast?.changedRgbPixels || contrast.maxRgbDelta <= 2)) {
     console.error('CAPTURE-CONTRACT-FAIL held MIDI notes did not causally activate Roll',
       { active: activeRoll, empty: emptyRoll })
     errors++

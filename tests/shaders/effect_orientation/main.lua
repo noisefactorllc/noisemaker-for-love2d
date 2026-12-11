@@ -1,6 +1,7 @@
 local root=love.filesystem.getSource()..'/../../..'
 package.path=root..'/?.lua;'..root..'/?/init.lua;'..package.path
 local nm=require('noisemaker')
+local json=require('noisemaker.json')
 -- Native counterpart of upstream shaders/tests/test_effect_orientation.mjs and
 -- test_height_grid_orientation.mjs for the six effects whose orientation upstream fixed after
 -- 8e583593: each reads the presented Canvas for an asymmetric input.
@@ -48,7 +49,10 @@ local keepLow=function(n) return n<size/2 and n or size-1-n end
 local keepHigh=function(n) return n>=size/2 and n or size-1-n end
 local uvMap='testPattern(pattern: uvMap)'
 local checks,failures=0,{}
-local function check(fn) local ok,err=pcall(fn);checks=checks+1;if not ok then failures[#failures+1]=tostring(err) end end
+local function check(fn)
+ local ok,err=pcall(fn);checks=checks+1
+ if not ok then failures[#failures+1]='check '..checks..': '..(type(err)=='table' and json.encode(err) or tostring(err)) end
+end
 local function run()
  local authored=frame('search synth\n'..uvMap..'.write(o0)\nrender(o0)')
  -- Base case: testPattern() numbers its 4x4 checkerboard 0-15 from the top-left, and each digit
@@ -139,7 +143,7 @@ local function run()
  local image=sample(frame('search synth\n'..uvMap..'.write(o0)\nrender(o0)',4))
  assert(math.abs(across(image))>48 and math.abs(down(image))>48,'the uvMap reference must vary along both axes')
  check(function()
- local grid=sample(frame('search synth, points, render\n'..uvMap..'.write(o1)\nsolid(color: #ffffff).pointsEmit(stateSize: x128).heightGrid(heightScale: 0, diffuseTex: read(o1)).pointsRender(viewMode: perspective, rotateX: 1.5708, density: 100, intensity: 0, inputIntensity: 0).write(o0)\nrender(o0)',4))
+ local grid=sample(frame('search synth, points, render\n'..uvMap..'.write(o1)\nsolid(color: #ffffff).pointsEmit(stateSize: x128).heightGrid(heightScale: 0, diffuseTex: read(o1)).pointsRender(viewMode: perspective, rotation: [90.000210, 0, 0], density: 100, intensity: 0, inputIntensity: 0).write(o0)\nrender(o0)',4))
  local function sign(v) return v>0 and 1 or v<0 and -1 or 0 end
  assert(sign(across(grid))==sign(across(image)) and math.abs(across(grid))>32,string.format('points/heightGrid: seen from above, image right must be screen right (red %.0f -> %.0f)',grid.topLeft[1],grid.topRight[1]))
  assert(sign(down(grid))==sign(down(image)) and math.abs(down(grid))>32,string.format('points/heightGrid: seen from above, image top must be screen top (green %.0f -> %.0f, authored %.0f -> %.0f)',grid.topLeft[2],grid.bottomLeft[2],image.topLeft[2],image.bottomLeft[2]))
@@ -150,9 +154,9 @@ local function run()
  cubeData:mapPixel(function(x,y) return 1,x>=size/2 and 1 or 0,y<size/2 and 1 or 0,1 end)
  local cube=love.graphics.newImage(cubeData,{linear=true});cubeData:release()
  for _,case in ipairs({{'render/render3d','render3d()','from the front'},{'render/renderLit3d','renderLit3d()','from the front'},
-   {'render/renderLit3d','renderLit3d(cameraPosition: [0, 1, 0])','from directly above'}}) do
+   {'render/renderLit3d','renderLit3d(rotation: vec3(90, 0, 0), translation: vec3(0, 0, 1.5), orbitSpeed: 0)','from directly above'}}) do
   check(function()
-  local view=frame('search synth3d, render, synth\nheightmap3d(heightTex: solid(color: #ffffff), tex: media(imageSize: ['..size..', '..size..']), volumeSize: x64, heightScale: 1)\n  .'..case[2]..'.write(o0)\nrender(o0)',2,cube)
+  local view=frame('search synth3d, render, synth\nheightmap3d(heightTex: solid(color: #ffffff), colorTex: media(imageSize: ['..size..', '..size..']), volumeSize: x64, heightScale: 1)\n  .'..case[2]..'.write(o0)\nrender(o0)',2,cube)
   local greener=function(r,g) return g-r end
   local acrossVolume=litMean(view,size*5/8,0,size,size,greener)-litMean(view,0,0,size*3/8,size,greener)
   assert(acrossVolume>32,string.format('%s %s: image right must be screen right (green minus red, right minus left: %.0f)',case[1],case[3],acrossVolume))

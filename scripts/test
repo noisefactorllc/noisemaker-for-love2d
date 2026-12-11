@@ -20,14 +20,14 @@ if [ -n "${NM_CHANGED_FILES:-}" ]; then
   done
 fi
 if [ "$focused" -eq 1 ]; then
-  node --test tests/catalog.test.mjs tests/boundary.test.mjs tests/reference.test.mjs
+  node --test --test-concurrency=2 tests/catalog.test.mjs tests/boundary.test.mjs tests/reference.test.mjs
   node tools/import-catalog.mjs --check
   node tools/import-palettes.mjs --check
   node tools/import-shaders.mjs --check
   node tools/import-corpus.mjs --check
   exit 0
 fi
-node --test tests/*.test.mjs
+node --test --test-concurrency=2 tests/*.test.mjs
 node tools/import-catalog.mjs --check
 node tools/import-palettes.mjs --check
 node tools/import-shaders.mjs --check
@@ -53,10 +53,11 @@ fi
 "$LOVE" tests/unit
 "$LOVE" tests/compiler
 "$LOVE" tests/shaders
-for tool in check-frontend check-portable check-automation check-inputs check-hooks; do
+for tool in check-frontend check-portable check-automation check-inputs check-hooks check-random; do
   LOVE_BIN="$LOVE" node "tools/$tool.mjs"
 done
 LOVE_BIN="$LOVE" node tools/check-graph.mjs
+LOVE_BIN="$LOVE" node tools/check-graph.mjs --seeded
 LOVE_BIN="$LOVE" node tools/check-graph.mjs --upstream
 LOVE_BIN="$LOVE" node tools/check-graph.mjs --corpus
 LOVE_BIN="$LOVE" node tools/check-graph.mjs --coverage

@@ -110,6 +110,26 @@ local function elementStateKey(id, op)
 end
 M.elementStateKey = elementStateKey
 
+local function elementIdentity(step)
+  local id=type(step.args and step.args._id)=='string' and not step.idDuplicate and step.args._id or nil
+  if id and step.idScope then return step.idScope .. '/' .. id end
+  return id
+end
+
+local function vec3UniformRange(def)
+  local function components(bound)
+    local function finite(value)
+      return type(value)=='number' and value==value and value~=math.huge and value~=-math.huge
+    end
+    if finite(bound) then return {bound,bound,bound} end
+    if type(bound)=='table' and #bound==3 and finite(bound[1]) and finite(bound[2]) and finite(bound[3]) then
+      return {bound[1],bound[2],bound[3]}
+    end
+  end
+  local min,max=components(def.min),components(def.max)
+  if min and max then return {type='vec3',min=min,max=max} end
+end
+
 local GROUP_OWNER_ROLES = {owner=true, writer=true, ['host-filled']=true}
 
 local LEGACY_PARTICLE_SHARED = {global_xyz=true, global_vel=true, global_rgba=true}
@@ -213,7 +233,7 @@ local function collectChainCooperatingGroups(chain, chainScopeId)
       local effect = registry.getEffect(step.op)
       local decls = builtInCooperatingGroups(effect)
       if type(decls) == 'table' then
-        local identity = (type(step.args and step.args._id) == 'string' and not step.idDuplicate) and step.args._id or nil
+        local identity = elementIdentity(step)
         local stateKey = identity and elementStateKey(identity, step.op) or nil
         for _, entry in ipairs(decls) do
           if type(entry) == 'table' and entry.group and entry.group ~= 'particles' then
@@ -278,8 +298,10 @@ end
 
 function M.expand(compilation, options)
   options = options or {}
-  local legacy1x = compilation.shaders and type(compilation.shaders.value) == 'string' and compilation.shaders.value:match('^1') ~= nil or false
+  local shaders=type(compilation.shaders)=='table' and compilation.shaders.value or compilation.shaders
+  local legacy1x=type(shaders)=='string' and shaders:match('^1')~=nil or false
   local passes, errors, programs, textureSpecs, textureMap = {}, {}, {}, {}, {}
+  local elementKeys, stepStateKeys, cooperatingBindings = {}, {}, values.array()
   local mediaSteps, mediaStepIds = {}, {}
   local writtenVolumes, readVolumes, exportedTextures = {}, {}, {}
   local lastWrittenSurface
@@ -297,7 +319,7 @@ function M.expand(compilation, options)
       break
     end
     local current = {input=nil,input3d=nil,geo=nil,xyz=nil,vel=nil,rgba=nil}
-    local lastInlineWriteTarget, particleId
+    local lastInlineWriteTarget, particleId, particleOwner
     local currentParticleHeightTex, currentParticleDiffuseTex = nil, nil
     local currentParticleFieldActive, currentParticleDiffuseActive = 0, 0
     local pipelineUniforms = {}
@@ -374,11 +396,34 @@ function M.expand(compilation, options)
         local effect = registry.getEffect(effectName)
         if not effect then errors[#errors+1]={message="Effect '" .. tostring(effectName) .. "' not found",step=step}
         else
-          local stateKey = (type(step.args and step.args._id) == 'string' and not step.idDuplicate) and elementStateKey(step.args._id, effectName) or nil
+          local identity=elementIdentity(step)
+          local stateKey=identity and elementStateKey(identity,effectName) or nil
           local localTexPrefix = stateKey or nodeId
+          local elementState
+          if stateKey then
+            elementKeys[identity]={op=effectName,key=stateKey,state={}}
+            elementState=elementKeys[identity].state
+          end
+          local stepRecord={op=effectName,state={}}
+          stepStateKeys[tostring(step.temp)]=stepRecord
+          local function recordState(name,key,own)
+            if own then stepRecord.state[name]=key end
+            if elementState and key:find(stateKey,1,true) then elementState[name]=key end
+          end
+          local function recordSharedBinding(name,group,key)
+            stepRecord.shared=stepRecord.shared or {}
+            if stepRecord.shared[name] then return end
+            local entry={step=step.temp,op=effectName,identity=identity or NULL,
+              group=group.group,role=group.role,resource=name,resourceRole=group.resourceRole,
+              ownerStep=group.ownerStep or NULL,ownerOp=group.ownerOp or NULL,
+              ownerIdentity=group.ownerIdentity or NULL,ownerKey=group.ownerKey or NULL,key=key}
+            stepRecord.shared[name]=entry
+            cooperatingBindings[#cooperatingBindings+1]=entry
+          end
           local createParticles = effect.textures and effect.textures.global_xyz ~= nil
           if createParticles then
             particleId = stateKey or nodeId
+            particleOwner={ownerStep=step.temp,ownerOp=effectName,ownerIdentity=identity,ownerKey=stateKey}
             current.xyz=nil; current.vel=nil; current.rgba=nil
           end
           local legacyInstanceScopeId = legacy1x and (stateKey or (seenEffects[effect] and (chainId .. '_' .. nodeId) or chainId)) or nil
@@ -433,13 +478,29 @@ function M.expand(compilation, options)
             if groupDecl then
               if groupDecl.group == 'particles' then
                 local scopeId = particleId or privateGlobalScope(texName)
-                return texName .. '_' .. scopeId
+                local id=texName .. '_' .. scopeId
+                local own=groupDecl.role=='owner' or createParticles or not particleId
+                recordState(texName,id,own)
+                if not own and particleOwner then
+                  local binding=clone(groupDecl);assign(binding,particleOwner)
+                  recordSharedBinding(texName,binding,id)
+                end
+                return id
               end
               local groupInfo = chainCooperatingGroups[groupDecl.group]
               local scopeId = (groupInfo and groupInfo.scopeId) or chainId
-              return texName .. '_' .. scopeId
+              local id=texName .. '_' .. scopeId
+              local own=GROUP_OWNER_ROLES[groupDecl.role]==true
+              recordState(texName,id,own)
+              if not own then
+                local binding=clone(groupDecl);assign(binding,groupInfo)
+                recordSharedBinding(texName,binding,id)
+              end
+              return id
             end
-            return texName .. '_' .. privateGlobalScope(texName)
+            local id=texName .. '_' .. privateGlobalScope(texName)
+            recordState(texName,id,true)
+            return id
           end
           local function scopeChain(name)
             if starts(name,'global_') then return resolveGlobalTex(name) end
@@ -548,6 +609,15 @@ function M.expand(compilation, options)
           for _, programName in ipairs(ordered(shaders)) do
             local key = nodeId .. '_' .. programName .. suffix
             local program = clone(shaders[programName])
+            if not legacy1x then
+              for _, stage in ipairs({'glsl','vertex','fragment'}) do
+                if type(program[stage])=='string' then
+                  local expanded, includeError=require('noisemaker.shaders.includes').expand(program[stage])
+                  if expanded then program[stage]=expanded
+                  else errors[#errors+1]={code=includeError.code,message=includeError.detail,step=step} end
+                end
+              end
+            end
             local layout = effect.uniformLayouts and effect.uniformLayouts[programName] or effect.uniformLayout
             program.uniformLayout=layout and clone(layout) or UNDEFINED
             program.defines=clone(defines)
@@ -564,6 +634,10 @@ function M.expand(compilation, options)
             local particle = isSharedParticle and particleId or nil
             local global = starts(texName,'global_')
             local id = global and resolveGlobalTex(texName) or (localTexPrefix .. '_' .. texName)
+            if not global then recordState(texName,id,true)
+            elseif legacy1x then
+              recordState(texName,id,particle and createParticles or not particle and isPrivateGlobal(texName))
+            end
             local resolved = clone(spec)
             for _, axis in ipairs({'width','height'}) do
               local dim = resolved[axis]
@@ -588,6 +662,14 @@ function M.expand(compilation, options)
                     else scoped = claimSizeParam(scopedParam, isPrivateTex) end
                   end
                   dim[field] = scoped
+                  if not (field=='param' and dim.inherit) then
+                    local own
+                    if field=='param' and original=='volumeSize' then own=ownsVolumeSize
+                    elseif inheritsEmitterStateSize then own=createParticles
+                    elseif particle then own=createParticles
+                    else own=isPrivateTex end
+                    recordState(original,scoped,own)
+                  end
                   if not (field == 'param' and dim.inherit) and (legacy1x or not inheritsEmitterStateSize) then scopedParams[original] = scoped end
                 end
               end
@@ -596,6 +678,8 @@ function M.expand(compilation, options)
           end
           for _, texName in ipairs(ordered(effect.textures3d)) do
             local id = starts(texName,'global_') and scopeChain(texName) or (localTexPrefix .. '_' .. texName)
+            if not starts(texName,'global_') then recordState(texName,id,true)
+            elseif legacy1x then recordState(texName,id,isPrivateGlobal(texName)) end
             local spec=clone(effect.textures3d[texName]); spec.is3D=true; textureSpecs[id]=spec
           end
           if step.from ~= nil and step.from ~= NULL then current.input=textureMap['node_' .. step.from .. '_out'] end
@@ -669,7 +753,7 @@ function M.expand(compilation, options)
             end
           end
           for argName,arg in pairs(step.args or {}) do
-            if argName~='_id' and not textureArg(arg) then
+            if argName~='_id' and argName~='_seed' and argName~='_drawOp' and not textureArg(arg) then
               local globalDef=effect.globals and effect.globals[argName]
               local uniform=globalDef and globalDef.uniform or argName
               if not colorControlled[uniform] and not (uniform=='volumeSize' and inheritsUpstreamVolumeSize) and not (uniform=='stateSize' and inheritsUpstreamStateSize) then
@@ -700,6 +784,7 @@ function M.expand(compilation, options)
             local pass={id=nodeId .. '_pass_' .. (passNumber-1),program=programName,
               inputs=registry.orderedObject(),outputs=registry.orderedObject(),uniforms={},
               effectKey=effectName,effectFunc=effect.func or effectName,effectNamespace=effect.namespace or NULL,nodeId=nodeId,stepIndex=step.temp}
+            if stateKey then pass.stateId=stateKey end
             for _, field in ipairs({'entryPoint','drawMode','drawBuffers','count','countUniform','repeat','blend','conditions',
               'workgroups','storageBuffers','storageTextures','name','type','clear','viewport','samplerTypes'}) do
               if passDef[field] ~= nil then pass[field]=clone(passDef[field]) else pass[field]=UNDEFINED end
@@ -723,12 +808,15 @@ function M.expand(compilation, options)
                   local spec={type='int'}
                   if conditional[uniform] then spec.legacyRound=true end
                   if type(def.min)=='number' and type(def.max)=='number' then spec.min=def.min; spec.max=def.max end
-                  pass.uniformSpecs[uniform]=spec
+                  if not legacy1x or conditional[uniform] then pass.uniformSpecs[uniform]=spec end
+                elseif def.type=='vec3' then
+                  local range=vec3UniformRange(def)
+                  if range then pass.uniformSpecs[uniform]=range end
                 end
               end
             end
             for argName,arg in pairs(step.args or {}) do
-              if argName~='_id' and not textureArg(arg) then
+              if argName~='_id' and argName~='_seed' and argName~='_drawOp' and not textureArg(arg) then
                 local globalDef=effect.globals and effect.globals[argName]
                 local uniform=globalDef and globalDef.uniform or argName
                 local controlled=false
@@ -746,7 +834,7 @@ function M.expand(compilation, options)
                   pass.uniformAliases=pass.uniformAliases or {}; pass.uniformAliases[uniform]=globalRef
                   local gdef=effect.globals and effect.globals[globalRef]
                   local existing=pass.uniformSpecs and pass.uniformSpecs[(gdef and gdef.uniform) or globalRef]
-                  if existing and gdef and gdef.type=='int' and not pass.uniformSpecs[uniform] then
+                  if existing and gdef and (gdef.type=='vec3' or (gdef.type=='int' and not pass.uniformSpecs[uniform])) then
                     pass.uniformSpecs[uniform]=existing
                   end
                 end
@@ -785,6 +873,7 @@ function M.expand(compilation, options)
                 bound=plan.write and plan.write~=NULL and 'global_' .. plan.write.name or current.input or 'global_inputTex'
               elseif effect.externalTexture and texRef==effect.externalTexture then
                 bound = stateKey and (stateKey .. '_' .. texRef) or (texRef .. '_step_' .. step.temp)
+                recordState(texRef,bound,true)
                 if not mediaStepIds[bound] then mediaStepIds[bound]=true; mediaSteps[#mediaSteps+1]={textureId=bound,uniform=uniform,stepIndex=step.temp,effect=effectName} end
               elseif inlineBoundInputs[texRef] ~= nil then
                 bound = inlineBoundInputs[texRef]
@@ -892,7 +981,8 @@ function M.expand(compilation, options)
     errors[#errors+1]={message='No render surface specified and no write() found - add render(oN) or write(oN)'}
     renderSurface=NULL
   end
-  return {passes=passes,errors=errors,programs=programs,textureSpecs=textureSpecs,renderSurface=renderSurface,mediaSteps=mediaSteps}
+  return {passes=passes,errors=errors,programs=programs,textureSpecs=textureSpecs,renderSurface=renderSurface,mediaSteps=mediaSteps,
+    elementKeys=elementKeys,stepStateKeys=stepStateKeys,cooperatingBindings=cooperatingBindings}
 end
 
 return M

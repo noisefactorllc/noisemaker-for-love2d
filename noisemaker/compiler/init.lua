@@ -6,6 +6,7 @@ local resources = require('noisemaker.compiler.resources')
 local normalize = require('noisemaker.compiler.normalize')
 local registry = require('noisemaker.catalog.registry')
 local legacy1x = require('noisemaker.catalog.legacy_1x')
+local values = require('noisemaker.compiler.values')
 
 local M = {}
 
@@ -75,6 +76,12 @@ function M.compile(source,options)
       allocations=resources.allocateResources(expansion.passes),
       textures=normalize.extractTextureSpecs(expansion.passes,options,expansion.textureSpecs),
       renderSurface=expansion.renderSurface,mediaSteps=expansion.mediaSteps}
+    graph.camera={source='default',fields={pos=values.array{0,0,5},target=values.array{0,0,0},
+      up=values.array{0,1,0},fov=60,height=2,near=.1,far=1000},bound=values.array()}
+    graph.gamut=validated.gamut or require('noisemaker.compiler.values').NULL
+    graph.shaders=require('noisemaker.compiler.values').NULL
+    graph.stepStateKeys=expansion.stepStateKeys
+    if next(expansion.elementKeys) then graph.elementKeys=expansion.elementKeys end
     if validated.shaders ~= nil then
       graph.shaders = type(validated.shaders) == 'table' and validated.shaders.value or validated.shaders
     end

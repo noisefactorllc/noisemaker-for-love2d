@@ -23,6 +23,11 @@ async function sourceDefinitions() {
     const nsDir = join(base, namespace)
     if (!statSync(nsDir).isDirectory()) continue
     for (const name of readdirSync(nsDir).sort()) {
+      const jsonPath = join(nsDir, name, 'definition.json')
+      if (existsSync(jsonPath)) {
+        result[`${namespace}/${name}`] = JSON.parse(readFileSync(jsonPath, 'utf8'))
+        continue
+      }
       const path = join(nsDir, name, 'definition.js')
       if (!existsSync(path)) continue
       const exported = (await import(pathToFileURL(path).href)).default
@@ -41,15 +46,27 @@ test('generated catalog is fresh against the locked authority', () => {
 test('generated definitions preserve every upstream own data value', async () => {
   const actual = JSON.parse(readFileSync(join(generatedRoot, 'definitions.json'), 'utf8'))
   const expected = await sourceDefinitions()
-  assert.deepEqual(actual, expected)
-  assert.deepEqual(actual['synth/remap'].globals.zone0_tex.default, 'none')
+  const authored = structuredClone(actual)
+  for (const [id, definition] of Object.entries(authored)) {
+    if (!Array.isArray(expected[id]?.passes) && expected[id]?.passes) {
+      assert.ok(Array.isArray(definition.passes), `${id}: normalized passes must be an array`)
+      const passes = Object.fromEntries(definition.passes.map(({ name, ...pass }) => {
+        assert.equal(typeof name, 'string', `${id}: pass name must preserve its source key`)
+        return [name, pass]
+      }))
+      assert.equal(Object.keys(passes).length, definition.passes.length, `${id}: duplicate pass name`)
+      definition.passes = passes
+    }
+  }
+  assert.deepEqual(authored, expected)
+  assert.deepEqual(actual['synth/remap'].globals.zone0Tex.default, 'none')
 })
 
 test('inventory counts all shader stages and identifies feature owners', () => {
   const inventory = JSON.parse(readFileSync(join(generatedRoot, 'inventory.json'), 'utf8'))
-  assert.deepEqual(inventory.counts.shaderExtensions, { frag: 8, glsl: 301, vert: 8 })
-  assert.equal(inventory.counts.definitions, 210)
-  assert.equal(inventory.sources.length, 317)
+  assert.deepEqual(inventory.counts.shaderExtensions, { frag: 8, glsl: 296, vert: 8 })
+  assert.equal(inventory.counts.definitions, 203)
+  assert.equal(inventory.sources.length, 312)
   assert.equal(inventory.effects['synth/remap'].features.uniformBlock, true)
   assert.equal(inventory.effects['filter/median'].features.halfPacking, true)
   assert.deepEqual(inventory.byFeature.halfPacking, ['filter/median'])
@@ -61,7 +78,7 @@ test('inventory counts all shader stages and identifies feature owners', () => {
   assert.equal(inventory.effects['synth3d/heightmap3d'].features.nativeCompute, false)
   assert.equal(inventory.effects['synth/remap'].features.volumeTexture, false)
   assert.equal(inventory.portableRequirements.volumeTexture, true)
-  assert.deepEqual(inventory.unownedSources, ['shaders/effects/filter/_shared/glsl/overlayBlend.glsl'])
+  assert.deepEqual(inventory.unownedSources, ['shaders/effects/filter/_shared/glsl/overlayBlend.glsl', 'shaders/shared/hash.glsl'])
 })
 
 test('freshness check rejects changed generated Lua without editing the catalog', () => {

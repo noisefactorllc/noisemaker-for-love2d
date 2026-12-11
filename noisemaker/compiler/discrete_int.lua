@@ -23,6 +23,10 @@ local function isFiniteNumber(x)
   return type(x) == 'number' and x == x and x ~= math.huge and x ~= -math.huge
 end
 
+local function isExactIntegerBound(x)
+  return isFiniteNumber(x) and x == math.floor(x) and x > -LIMIT and x < LIMIT
+end
+
 -- Coerce a numeric value for a discrete integer parameter.
 -- Returns: { ok = true, value = clamped, rounded = rounded, clamped = (clamped ~= rounded) }
 -- or       { ok = false, reason = 'non_finite' | 'out_of_exact_range', rounded = rounded }
@@ -41,8 +45,8 @@ function M.coerce(value, minVal, maxVal)
     return { ok = false, reason = 'out_of_exact_range', rounded = rounded }
   end
   local clamped = rounded
-  if isFiniteNumber(minVal) and clamped < minVal then clamped = minVal end
-  if isFiniteNumber(maxVal) and clamped > maxVal then clamped = maxVal end
+  if isExactIntegerBound(minVal) and clamped < minVal then clamped = minVal end
+  if isExactIntegerBound(maxVal) and clamped > maxVal then clamped = maxVal end
   if clamped == 0 then clamped = 0 end
   return { ok = true, value = clamped, rounded = rounded, clamped = clamped ~= rounded }
 end

@@ -156,6 +156,12 @@ end
 
 for _, entry in ipairs(encoded.entries) do
   local id, definition = entry[1], decode(entry[2])
+  if definition.format=='noisemaker-portable-effect' and definition.version==2 and definition.starter==false then
+    definition.starter=nil
+    for i=#order[definition],1,-1 do
+      if order[definition][i]=='starter' then table.remove(order[definition],i) end
+    end
+  end
   local namespace, name = id:match('^([^/]+)/(.+)$')
   local func = definition.func
   effects[id] = definition

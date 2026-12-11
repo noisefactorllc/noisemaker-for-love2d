@@ -3,7 +3,7 @@
   "source": "noisefactorllc/noisemaker-for-rust-gpu",
   "revision": "dc742a2557e4a048574f9c6dac2c2cf815a81646",
   "dirty": false,
-  "authority": "24250c8c69610017b1413ccb9dc29a627663a790",
+  "authority": "74aae7c5dd3a641a74131651a82104897d57e2dc",
   "files": [
     {
       "path": "parity/programs/adjust.dsl",
@@ -10975,33 +10975,13 @@
       "authority": "classicNoisedeck/bitEffects/parity-case.json"
     },
     {
-      "path": "parity/upstream/classicNoisedeck_caustic.json",
-      "sha256": "e24785dbf7074790f121af40555aa364e3e4f7f0c7d993d7ecd34fb3bf6e209e",
-      "authority": "classicNoisedeck/caustic/parity-case.json"
-    },
-    {
-      "path": "parity/upstream/classicNoisedeck_cellNoise.json",
-      "sha256": "a1e5a2630a4f4031e53b5f0e1a039cc702d8da8da108cb5d5559d061f7486814",
-      "authority": "classicNoisedeck/cellNoise/parity-case.json"
-    },
-    {
-      "path": "parity/upstream/classicNoisedeck_cellRefract.json",
-      "sha256": "07a7091931bf8220f64cde46cf57f7a4a7db8b81797467e42febf65d717d7e92",
-      "authority": "classicNoisedeck/cellRefract/parity-case.json"
-    },
-    {
-      "path": "parity/upstream/classicNoisedeck_coalesce.json",
-      "sha256": "89af3d63b0044275d10a2e4d595a01f1d824e961f04050886b54b58cb2c89120",
-      "authority": "classicNoisedeck/coalesce/parity-case.json"
-    },
-    {
-      "path": "parity/upstream/classicNoisedeck_composite.json",
-      "sha256": "33680cb0794abaad4bcc6406a48c9ca4121ca52f8d1a008f28b9c0077df83f83",
-      "authority": "classicNoisedeck/composite/parity-case.json"
+      "path": "parity/upstream/classicNoisedeck_colorLab.json",
+      "sha256": "d4f9c005bcb2824c11bd86c39fe5fb6011d21289feba1ef41e2b38e1cd361786",
+      "authority": "classicNoisedeck/colorLab/parity-case.json"
     },
     {
       "path": "parity/upstream/classicNoisedeck_effects.json",
-      "sha256": "14ad3178524d61f05c0ffc7c8265e166897fd01c054b65dad792baae2b825b90",
+      "sha256": "efe11ebeab21e67af2387a92d78fe47c80c832829492df33c561f0cd27586576",
       "authority": "classicNoisedeck/effects/parity-case.json"
     },
     {
@@ -11011,13 +10991,8 @@
     },
     {
       "path": "parity/upstream/classicNoisedeck_glitch.json",
-      "sha256": "3cff8885d873b41d0c5ba8e753a72cd905c59ffe38ebb1ddd343ccca8ef2aacd",
+      "sha256": "2ffeef361dfeb117132e7904798e7bf2bb7e32bdad0c9c8dea94a2344b828cb8",
       "authority": "classicNoisedeck/glitch/parity-case.json"
-    },
-    {
-      "path": "parity/upstream/classicNoisedeck_kaleido.json",
-      "sha256": "40c9ae5b50d2fd2e0d875f730d4023595cfd8caa1788171e8760c384d83b8750",
-      "authority": "classicNoisedeck/kaleido/parity-case.json"
     },
     {
       "path": "parity/upstream/classicNoisedeck_lensDistortion.json",
@@ -11025,34 +11000,9 @@
       "authority": "classicNoisedeck/lensDistortion/parity-case.json"
     },
     {
-      "path": "parity/upstream/classicNoisedeck_moodscape.json",
-      "sha256": "b455a67d36dbb60446d12a3476090c76a361a6a786dc7d5d8f434a5a59e6637d",
-      "authority": "classicNoisedeck/moodscape/parity-case.json"
-    },
-    {
-      "path": "parity/upstream/classicNoisedeck_noise.json",
-      "sha256": "1629373831db15fcc74d50d3f37cb46617cc8e28cc85f2fbd4daa202574b8f72",
-      "authority": "classicNoisedeck/noise/parity-case.json"
-    },
-    {
-      "path": "parity/upstream/classicNoisedeck_noise3d.json",
-      "sha256": "0fa0a462ce2aaa6105fe164809e183fa075de52978557544a739378bf329a3ed",
-      "authority": "classicNoisedeck/noise3d/parity-case.json"
-    },
-    {
-      "path": "parity/upstream/classicNoisedeck_refract.json",
-      "sha256": "a8bbb5315b23d0114a11082d6214374c792685b5e51e5282d2f9a7dd16fb5ff8",
-      "authority": "classicNoisedeck/refract/parity-case.json"
-    },
-    {
       "path": "parity/upstream/classicNoisedeck_shapeMixer.json",
       "sha256": "1fdcb232368d737769b4f1b1d95c04e97de2ba017b7634cc9ebf65fcb9942a10",
       "authority": "classicNoisedeck/shapeMixer/parity-case.json"
-    },
-    {
-      "path": "parity/upstream/classicNoisedeck_shapes.json",
-      "sha256": "e1fa7bba601b7b6ebf626cbb433f2683f88db67d601832b5afcb3982050e323a",
-      "authority": "classicNoisedeck/shapes/parity-case.json"
     },
     {
       "path": "parity/upstream/classicNoisedeck_shapes3d.json",
@@ -11060,13 +11010,8 @@
       "authority": "classicNoisedeck/shapes3d/parity-case.json"
     },
     {
-      "path": "parity/upstream/classicNoisedeck_splat.json",
-      "sha256": "3470e55e1ec33309ed8eaceda2f27d84481f4a61c233a72cc96b2632596cbefb",
-      "authority": "classicNoisedeck/splat/parity-case.json"
-    },
-    {
       "path": "parity/upstream/filter_adjust.json",
-      "sha256": "5e75d9f155fbf3f4e752799baf548e08bd013b6e7eebb745875cc6d470d82ae0",
+      "sha256": "57813e1e411f6b9e44b48a656ad6379d7df32185c9503ae445bee7951b1eb5c9",
       "authority": "filter/adjust/parity-case.json"
     },
     {
@@ -11090,6 +11035,26 @@
       "authority": "filter/celShading/parity-case.json"
     },
     {
+      "path": "parity/upstream/filter_cellRefract.json",
+      "sha256": "d7c28ab52a31a6475885af93a05835131174ebf91438e8ba6e0131f9480f4af8",
+      "authority": "filter/cellRefract/parity-case.json"
+    },
+    {
+      "path": "parity/coverage/filter_cellRefract.dsl",
+      "sha256": "1e437c1bd854bcc7e03e58eac61076919f45c8712a10e4af908af67707168be2",
+      "authority": "filter/cellRefract/parity-case.json#dsl"
+    },
+    {
+      "path": "parity/upstream/filter_channel.json",
+      "sha256": "b5799e22a89eae45fe4d0afe6a92de02dc33c2e152151a05fe76230cb597b378",
+      "authority": "filter/channel/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_chroma.json",
+      "sha256": "e4c70fe0f26feb8e13e5f51d94e5cf9a571369ee1a54676dab5c03a428892c01",
+      "authority": "filter/chroma/parity-case.json"
+    },
+    {
       "path": "parity/upstream/filter_chromaticAberration.json",
       "sha256": "1ac3c865e17b199af621211eb66fb112bca681a1e6db58d1b0300e6cdb28e16f",
       "authority": "filter/chromaticAberration/parity-case.json"
@@ -11100,19 +11065,29 @@
       "authority": "filter/chrome/parity-case.json"
     },
     {
+      "path": "parity/upstream/filter_clouds.json",
+      "sha256": "9a5120ec7136b997a3cd16e62c16f248d524000d68b6a9cab17591c8e0614625",
+      "authority": "filter/clouds/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_colorReplace.json",
+      "sha256": "33e4042684a8192834f276c35383d073a0d199796676c98309db56d8832a25ae",
+      "authority": "filter/colorReplace/parity-case.json"
+    },
+    {
       "path": "parity/upstream/filter_convolutionFeedback.json",
       "sha256": "586361725974f7f559d65d619569e77b9073e338d9f870ca42131a56bdfa81ec",
       "authority": "filter/convolutionFeedback/parity-case.json"
     },
     {
-      "path": "parity/upstream/filter_craquelure.json",
-      "sha256": "505aa35674b8786ce32b08221b4299f15c613663783c1005873da5762abb18c2",
-      "authority": "filter/craquelure/parity-case.json"
-    },
-    {
       "path": "parity/upstream/filter_corrupt.json",
       "sha256": "4e16af2b760930f5858f712ac0ae1e5e528c031b9eef9011da4342d501c87a43",
       "authority": "filter/corrupt/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_craquelure.json",
+      "sha256": "505aa35674b8786ce32b08221b4299f15c613663783c1005873da5762abb18c2",
+      "authority": "filter/craquelure/parity-case.json"
     },
     {
       "path": "parity/upstream/filter_crt.json",
@@ -11130,9 +11105,29 @@
       "authority": "filter/deriv/parity-case.json"
     },
     {
+      "path": "parity/upstream/filter_directionalBlur.json",
+      "sha256": "63e303ff1f469214a4383f317e15b3d9fd8686e648de1a61f16e4105440b68cc",
+      "authority": "filter/directionalBlur/parity-case.json"
+    },
+    {
       "path": "parity/upstream/filter_dither.json",
       "sha256": "397c4fd5c40eba3758135083f5e71cf90bc4260d7e299512041708043d5bece1",
       "authority": "filter/dither/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_edge.json",
+      "sha256": "efb202cd732f1b29c7b7988d6885abe7d31417352df6c05f12e4011c7530ca9f",
+      "authority": "filter/edge/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_emboss.json",
+      "sha256": "ee21928e2b49bed90b8285d9269470b30bfad44fb3c1dac54f6a6e7b04ffdcf6",
+      "authority": "filter/emboss/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_extrude.json",
+      "sha256": "9c9d2d4c9dc5e2a7b0604c5224e2ce3e5ce53c5980d78ae66529855691f262e3",
+      "authority": "filter/extrude/parity-case.json"
     },
     {
       "path": "parity/upstream/filter_feedback.json",
@@ -11166,13 +11161,33 @@
     },
     {
       "path": "parity/upstream/filter_grade.json",
-      "sha256": "1d491e24a145453b0821bf4cb0bdc80152e4ce0a7e4c307406c8f8689988aab6",
+      "sha256": "79d9f49d4880f91d5a72323735f2c34b707bf5274e5472bd5acadc7162bae9fa",
       "authority": "filter/grade/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_grain.json",
+      "sha256": "aae3544287a1e28136587fccfda15e500c7dfbe27858a904770f5f61e5f683b0",
+      "authority": "filter/grain/parity-case.json"
     },
     {
       "path": "parity/upstream/filter_grime.json",
       "sha256": "f091635bfd4cadcec8ba5f401f8a7f124559f39fa42fb33a4a6cbfeea47e85c9",
       "authority": "filter/grime/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_halftone.json",
+      "sha256": "42614c0a2a8437c7ca75a4cd25eb572be3b340ca5079b1878010e3ae3b343ca8",
+      "authority": "filter/halftone/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_hatch.json",
+      "sha256": "db5d9bf192326778858899ce3fa3ef94921243ae717d8d53a3898346451f845e",
+      "authority": "filter/hatch/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_highPass.json",
+      "sha256": "edef5aca00a2e115bc29487307a584ad8155b408e734303bf01b84bc420c1a53",
+      "authority": "filter/highPass/parity-case.json"
     },
     {
       "path": "parity/upstream/filter_historicPalette.json",
@@ -11181,13 +11196,38 @@
     },
     {
       "path": "parity/upstream/filter_invert.json",
-      "sha256": "dc961faf33be99db2ff20cbe4f855ba29438bded7be7ede1d41578273d098c71",
+      "sha256": "a804945af28efc201573a7a6945ea0d245b59de0c1e05c3df1a5c32b484d3ff6",
       "authority": "filter/invert/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_kaleido.json",
+      "sha256": "6ff497fc736e4204155a740f659db2c515d29870732f65973b60bed3e55816c1",
+      "authority": "filter/kaleido/parity-case.json"
+    },
+    {
+      "path": "parity/coverage/filter_kaleido.dsl",
+      "sha256": "af73b33369f5322108642def65fa1d0f4f86a109867090ce0bc7153c8a8636b3",
+      "authority": "filter/kaleido/parity-case.json#dsl"
+    },
+    {
+      "path": "parity/upstream/filter_lens.json",
+      "sha256": "570f7f27a9d39734d4c6b9380ae0de6f882698d29130c099913a6b7ef8329fab",
+      "authority": "filter/lens/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_lensFlare.json",
+      "sha256": "00e4eafb9a75225f4ae06f84f5901c67782ed037c966b8cf96212ecb300aa043",
+      "authority": "filter/lensFlare/parity-case.json"
     },
     {
       "path": "parity/upstream/filter_lensWarp.json",
       "sha256": "d8dffaf1c273ba5766c05f0cf36053a657e973c555d26a761fbd6169efdc2a75",
       "authority": "filter/lensWarp/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_lightLeak.json",
+      "sha256": "d5a74da4af187d4deb4e9e3a330e22e66aee5c4422ac4a08cab6beeb42c0695c",
+      "authority": "filter/lightLeak/parity-case.json"
     },
     {
       "path": "parity/upstream/filter_lighting.json",
@@ -11198,6 +11238,26 @@
       "path": "parity/upstream/filter_lowPoly.json",
       "sha256": "91dc062f387c307508be80ff7260ee14605468110dceee3b1478232a4ef17a21",
       "authority": "filter/lowPoly/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_median.json",
+      "sha256": "e36aa8d1d949baf5443b632f91366e66788d67bbbc382230b0192b3ea5edf7bf",
+      "authority": "filter/median/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_morphology.json",
+      "sha256": "f3529ff79b8363aab380cccb3ff723cbd334640e649e16237e92cb065eae380e",
+      "authority": "filter/morphology/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_mosaicTiles.json",
+      "sha256": "c0698d598a8464501ea03b63ea046d3c14d28ea33ac4a23aa7b70de086bc914e",
+      "authority": "filter/mosaicTiles/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_motionBlur.json",
+      "sha256": "0ba6bd40369a003a260f35eb1d90ba4af2dce1c8e116eca9ac28a7e2468072e7",
+      "authority": "filter/motionBlur/parity-case.json"
     },
     {
       "path": "parity/upstream/filter_normalMap.json",
@@ -11215,6 +11275,11 @@
       "authority": "filter/octaveWarp/parity-case.json"
     },
     {
+      "path": "parity/upstream/filter_oilPaint.json",
+      "sha256": "26929e12a8c888a6130a259e0229c852f5060e15a356672a531d838326dd2655",
+      "authority": "filter/oilPaint/parity-case.json"
+    },
+    {
       "path": "parity/upstream/filter_osd.json",
       "sha256": "07fecf681cad3cfc6efa041151cd1a27e8b1f6de6bb79e26077d503793e38085",
       "authority": "filter/osd/parity-case.json"
@@ -11230,6 +11295,21 @@
       "authority": "filter/palette/parity-case.json"
     },
     {
+      "path": "parity/upstream/filter_parallax.json",
+      "sha256": "0e2cb890db9ce75d23631f27752be92b5a1c61ce1be0344e91c4dbda0a32287b",
+      "authority": "filter/parallax/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_patchwork.json",
+      "sha256": "1adf6b5d8f138cd019da660b867d91adf6de97fa0163e2d88ab5c9c2f088a611",
+      "authority": "filter/patchwork/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_photocopy.json",
+      "sha256": "40bae621fe6302cbc13997351a911ff482b70d593f849ca7f724268124cba50f",
+      "authority": "filter/photocopy/parity-case.json"
+    },
+    {
       "path": "parity/upstream/filter_pinch.json",
       "sha256": "1c23b4e294f8102aa259f124e8495afe49878f71bf3d3bb3e01c9f189fb3d0bf",
       "authority": "filter/pinch/parity-case.json"
@@ -11238,6 +11318,16 @@
       "path": "parity/upstream/filter_pixelSort.json",
       "sha256": "cb965f4d909af9460af20177368548d85b2505231c39a026e7c00c1286e8e5ea",
       "authority": "filter/pixelSort/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_pixels.json",
+      "sha256": "acf9881e56f66b76eccbc241a639a60e81683a0087818342eddfbf561c0ca760",
+      "authority": "filter/pixels/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_plasticWrap.json",
+      "sha256": "0c016e2137a7c2acc39109d6e4f965ae21c6f348e33b6a42beb5318f944eb283",
+      "authority": "filter/plasticWrap/parity-case.json"
     },
     {
       "path": "parity/upstream/filter_polar.json",
@@ -11250,14 +11340,34 @@
       "authority": "filter/pondRipples/parity-case.json"
     },
     {
+      "path": "parity/upstream/filter_posterize.json",
+      "sha256": "1aa7497d54902b451196118344d3bcaa20caf5b89f9414099ada607b3e2ee9e7",
+      "authority": "filter/posterize/parity-case.json"
+    },
+    {
       "path": "parity/upstream/filter_prismaticAberration.json",
       "sha256": "a5cd71d249d16b168322727a26dd169cc22582080ae879ccbdef5bbd865bd845",
       "authority": "filter/prismaticAberration/parity-case.json"
     },
     {
+      "path": "parity/upstream/filter_refract.json",
+      "sha256": "d63d7249992bc22062f0ebdc6c245fe4df04fab27463c67fcdd824296a51498f",
+      "authority": "filter/refract/parity-case.json"
+    },
+    {
+      "path": "parity/coverage/filter_refract.dsl",
+      "sha256": "f8480fd0e8fba6bbb0467a4b587f054a4c72d3c4dd06818487972b9c3dcc91fe",
+      "authority": "filter/refract/parity-case.json#dsl"
+    },
+    {
       "path": "parity/upstream/filter_reindex.json",
       "sha256": "ce71ee30c90769d245aa08cfbe7f55e61fc0a45a0968d2806047abd40abc3f40",
       "authority": "filter/reindex/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_relief.json",
+      "sha256": "4f97c64dd341d5b5788084c86f5114273368c6f0b20fcd734c29ac3855354fd7",
+      "authority": "filter/relief/parity-case.json"
     },
     {
       "path": "parity/upstream/filter_repeat.json",
@@ -11268,6 +11378,11 @@
       "path": "parity/upstream/filter_reverb.json",
       "sha256": "423fe31218bc0d3b083334913bdeaec29c46c475ddcc0fa7427cf6d679c7b01e",
       "authority": "filter/reverb/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_ridge.json",
+      "sha256": "b6289249a050e5a02c47f0643dfeed29139442d5c282672da0d981715385cad3",
+      "authority": "filter/ridge/parity-case.json"
     },
     {
       "path": "parity/upstream/filter_rotate.json",
@@ -11300,6 +11415,11 @@
       "authority": "filter/scroll/parity-case.json"
     },
     {
+      "path": "parity/upstream/filter_seamless.json",
+      "sha256": "57a44098ae41c6fc0e664bb5086a3d22c225cb46c7b5f806b59fc08358b3bbd0",
+      "authority": "filter/seamless/parity-case.json"
+    },
+    {
       "path": "parity/upstream/filter_sharpen.json",
       "sha256": "2169475bce662de2e3931eeae4edfc05ddbd478a4ee40062a32a79d1fa41c9a2",
       "authority": "filter/sharpen/parity-case.json"
@@ -11308,6 +11428,11 @@
       "path": "parity/upstream/filter_simpleAberration.json",
       "sha256": "90497399eaca3ce2fd64df08c22ca537b0bb10e967fe9824df004b21ed7dc09a",
       "authority": "filter/simpleAberration/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_sine.json",
+      "sha256": "21c1490f43c65e690d6fee54c8f2de041767824f085fabffee7c200a46512b9c",
+      "authority": "filter/sine/parity-case.json"
     },
     {
       "path": "parity/upstream/filter_skew.json",
@@ -11320,6 +11445,11 @@
       "authority": "filter/smooth/parity-case.json"
     },
     {
+      "path": "parity/upstream/filter_smoothstep.json",
+      "sha256": "900e71ab1daca023eb18c3ebedafa093f9de67f1275faaad7f63bcfbf6631195",
+      "authority": "filter/smoothstep/parity-case.json"
+    },
+    {
       "path": "parity/upstream/filter_snow.json",
       "sha256": "9b655900330071c8d769a081bb68ba919179cb918ba39ff68f183535926b8d9c",
       "authority": "filter/snow/parity-case.json"
@@ -11328,6 +11458,11 @@
       "path": "parity/upstream/filter_sobel.json",
       "sha256": "5a8453d41a1664d2e486ae0c94a474bde0993a1242bb3a5d203a377eade5a674",
       "authority": "filter/sobel/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_spatter.json",
+      "sha256": "207950b406e4a9323a92374d40549880d5e8a07673f81e5e250f780b143c7dd0",
+      "authority": "filter/spatter/parity-case.json"
     },
     {
       "path": "parity/upstream/filter_spinBlur.json",
@@ -11345,6 +11480,16 @@
       "authority": "filter/spookyTicker/parity-case.json"
     },
     {
+      "path": "parity/upstream/filter_stamp.json",
+      "sha256": "9f8d242f3c694ae366c80476101be8612c5c41a1f00d44cf304d90998ac7a646",
+      "authority": "filter/stamp/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_step.json",
+      "sha256": "5b6de334aae8d9e8781997f7eb3d40a98c74ee43f8bf881c468959b168aa6525",
+      "authority": "filter/step/parity-case.json"
+    },
+    {
       "path": "parity/upstream/filter_stipple.json",
       "sha256": "fb2bf9ef545b500cdc878e5034aedda162657735e3be046382e636d3cdc51aa8",
       "authority": "filter/stipple/parity-case.json"
@@ -11353,6 +11498,26 @@
       "path": "parity/upstream/filter_strayHair.json",
       "sha256": "fb7be28ea982662b2b35d6c4d7c68407092ed8cc34d8c57bc89a2a29cd94446e",
       "authority": "filter/strayHair/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_strokes.json",
+      "sha256": "8b8b3af9e9c2b29bda7a0d65e69170778adf8ef5f3c4bf2ed76c8533979b31fc",
+      "authority": "filter/strokes/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_temporalAberration.json",
+      "sha256": "af06d029ebccd1a9fdb640a559a6b510ef4abcfd3418b290e907a1eb51746504",
+      "authority": "filter/temporalAberration/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_tetraColorArray.json",
+      "sha256": "48a396d4c821841602389d9d5a7590cab818fcf8c6c922242d2717c2e9d41285",
+      "authority": "filter/tetraColorArray/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_tetraCosine.json",
+      "sha256": "6c3be57f2e5181d1ee03ede722919104ab75336d4854adee2e1dc2af6cb60bdc",
+      "authority": "filter/tetraCosine/parity-case.json"
     },
     {
       "path": "parity/upstream/filter_text.json",
@@ -11365,13 +11530,18 @@
       "authority": "filter/texture/parity-case.json"
     },
     {
+      "path": "parity/upstream/filter_threshold.json",
+      "sha256": "4acaf65ed6b241eecbd6bd33441f0524c70ce06d0af583065842d73d4f993b08",
+      "authority": "filter/threshold/parity-case.json"
+    },
+    {
       "path": "parity/upstream/filter_tile.json",
       "sha256": "46560a1fbd544adbf7a6a95935ae15f830ae606e4691668084e5a38af2cafe5c",
       "authority": "filter/tile/parity-case.json"
     },
     {
       "path": "parity/upstream/filter_tint.json",
-      "sha256": "735bc4b5a7a17e0bfc949b4712a032a8ce065469682bea9e9ee57c32a36f6480",
+      "sha256": "f27baf2af6cafb5c3b44b07656ba1412fae5b9899c808c68c8b3a59339d549e3",
       "authority": "filter/tint/parity-case.json"
     },
     {
@@ -11405,14 +11575,29 @@
       "authority": "filter/warp/parity-case.json"
     },
     {
+      "path": "parity/upstream/filter_watercolor.json",
+      "sha256": "f9a65087277df88104fba48defe7934d6a7e718b2d4416d7bb5c6777f29a6f41",
+      "authority": "filter/watercolor/parity-case.json"
+    },
+    {
       "path": "parity/upstream/filter_waves.json",
       "sha256": "db0b2f381b6b09639a5f89f9c7b0491a96d2ccbb5a71e6c0d6c6c7364591c8ab",
       "authority": "filter/waves/parity-case.json"
     },
     {
+      "path": "parity/upstream/filter_wind.json",
+      "sha256": "56d2acfbe6756386c1aa9cafb81ea40a9cb93a6cbe1c4479bb1c64b4e8bf29a7",
+      "authority": "filter/wind/parity-case.json"
+    },
+    {
       "path": "parity/upstream/filter_wobble.json",
       "sha256": "8fb64201b4b1787e5a02a9c4ee33acac2f6ea9738ec8c6c88d7caf3b4e8ab686",
       "authority": "filter/wobble/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/filter_wormhole.json",
+      "sha256": "577035c03a70f7707413e35efd9e9a4fbdc9c186c15abc834d40310b25829a41",
+      "authority": "filter/wormhole/parity-case.json"
     },
     {
       "path": "parity/upstream/filter_zoomBlur.json",
@@ -11431,47 +11616,97 @@
     },
     {
       "path": "parity/upstream/mixer_alphaMask.json",
-      "sha256": "86d44a7ad2388938dd31d94413ec4c94e228f0c0cd750cdb8dcbaf6b61fa2df0",
+      "sha256": "8ea459ef85a28a4075e3829161175a269738cb10ae68a2b269f28ebf13917076",
       "authority": "mixer/alphaMask/parity-case.json"
     },
     {
       "path": "parity/upstream/mixer_applyMode.json",
-      "sha256": "6b686214219a2cfbec330cde95a1a6f382c5e1a9bb993a125e0deead9dd0d44d",
+      "sha256": "a623b7b2f16ee5bb88af9ace17383a6ffbadbf37cf6caf95981d2f276e281933",
       "authority": "mixer/applyMode/parity-case.json"
     },
     {
       "path": "parity/upstream/mixer_blendMode.json",
-      "sha256": "4f27238223ced1f7b81ee65694dffb1493c05c2eb51e8cf98627039e7011aa51",
+      "sha256": "828dd1bb22f80f03c73e1994e3c78e88a7455050341a41613d92df0ad558ae20",
       "authority": "mixer/blendMode/parity-case.json"
     },
     {
+      "path": "parity/upstream/mixer_cellSplit.json",
+      "sha256": "ba4848367567de1f6f409b7b06f4ead34d92ad4d9fbe606a2fdcbae8ee6c5bc2",
+      "authority": "mixer/cellSplit/parity-case.json"
+    },
+    {
       "path": "parity/upstream/mixer_centerMask.json",
-      "sha256": "1c4941eeff85af64368f0e04dc0d6ee9fb1c776174ca3a185050fbbddc66cec6",
+      "sha256": "263075f1ed961d1b7c8cb5affb4504c7933befbc01faeee6052ba06cf52cc594",
       "authority": "mixer/centerMask/parity-case.json"
     },
     {
+      "path": "parity/upstream/mixer_channelCombine.json",
+      "sha256": "2de3b04a0c026acde68cca911a1f70bae1537cbd44a7af99666e74aa3c33370e",
+      "authority": "mixer/channelCombine/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/mixer_coalesce.json",
+      "sha256": "470d1f7dc480a1f6ba5bc6be78cd0ddbf655acd27b12aa5a408e1d422a6a24d7",
+      "authority": "mixer/coalesce/parity-case.json"
+    },
+    {
+      "path": "parity/coverage/mixer_coalesce.dsl",
+      "sha256": "5206d71206663d86e4c14ab81c6a8ef05c65ed63f64ce7db95b9899f0a47300a",
+      "authority": "mixer/coalesce/parity-case.json#dsl"
+    },
+    {
+      "path": "parity/upstream/mixer_composite.json",
+      "sha256": "bc91fee78fdd2d23029059b258131727c32401cc85291245e92a9d3e51192b35",
+      "authority": "mixer/composite/parity-case.json"
+    },
+    {
+      "path": "parity/coverage/mixer_composite.dsl",
+      "sha256": "cff49e343e29fed486aa126a710f599888d57f044c967903d0928aee7b6ff1b8",
+      "authority": "mixer/composite/parity-case.json#dsl"
+    },
+    {
+      "path": "parity/upstream/mixer_distortion.json",
+      "sha256": "039bd5efb49c8da38c8477d6c4f18f35318ec405f40e6659913b9dfad906f271",
+      "authority": "mixer/distortion/parity-case.json"
+    },
+    {
       "path": "parity/upstream/mixer_focusBlur.json",
-      "sha256": "c0671a82b7b25d93ecb3e2f49f7e52bf2b01dde61cbdef4c1123476d2123b6fb",
+      "sha256": "451dff27a322958d0d68f2161e017105b0fc4fd2d4d56923760f2a5592a1cdb0",
       "authority": "mixer/focusBlur/parity-case.json"
     },
     {
+      "path": "parity/upstream/mixer_mashup.json",
+      "sha256": "aaddbd87a32290c82a0c7c48dbf11152d9c27d4fe0120c9f253a2d277677a62b",
+      "authority": "mixer/mashup/parity-case.json"
+    },
+    {
       "path": "parity/upstream/mixer_patternMix.json",
-      "sha256": "d422e0e00cc97e81f3371988e01c30ce4811d042ac95901130fc1c1f6b445996",
+      "sha256": "3ede33dda9292d2509d78b130f744cb95f24ce06092e178b39b7adac41decaa3",
       "authority": "mixer/patternMix/parity-case.json"
     },
     {
       "path": "parity/upstream/mixer_shadow.json",
-      "sha256": "993043c0205893566e9fb0760f62e0fbfddfc510c0f876c246d897216451d86c",
+      "sha256": "e75a0b83f1dbe068177cc5b77fea405df824df887bb284d29a7dd742f5313217",
       "authority": "mixer/shadow/parity-case.json"
     },
     {
       "path": "parity/upstream/mixer_shapeMask.json",
-      "sha256": "a0d68cfde60e4a9725484321102ce677e7f77742a04b7e8cf340bf76f3b0c721",
+      "sha256": "9194f5937da9d03126bea5d3ce35198d3fef32113f6074a71ff8848ff0ca029a",
       "authority": "mixer/shapeMask/parity-case.json"
     },
     {
+      "path": "parity/upstream/mixer_split.json",
+      "sha256": "9ba82dfc28874fda5a3944907066c06be6c296e4e66e4c075a2c206b75aa5406",
+      "authority": "mixer/split/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/mixer_thresholdMix.json",
+      "sha256": "b7a0ece0d9ec3f350fc8eae7743fcee0e3c39d92083342338f53c98802d42efc",
+      "authority": "mixer/thresholdMix/parity-case.json"
+    },
+    {
       "path": "parity/upstream/mixer_uvRemap.json",
-      "sha256": "4cb73cdd5ee5ae32104eeee60b07f80bf5c19894ead190e27229b1354539b19f",
+      "sha256": "f38e295da9ac25bdd7c166ddf1391acad1627cf561b8f4749919505e16310a05",
       "authority": "mixer/uvRemap/parity-case.json"
     },
     {
@@ -11501,7 +11736,7 @@
     },
     {
       "path": "parity/upstream/points_heightGrid.json",
-      "sha256": "e2b525f1e7dce36d6d2208af1ba3f5f4c5581687591dc6688058732164e77f28",
+      "sha256": "48146d211bf9daf30c705c331b4777df7a601cc0f8d5014a785840d5fb8785c4",
       "authority": "points/heightGrid/parity-case.json"
     },
     {
@@ -11530,13 +11765,28 @@
       "authority": "points/physical/parity-case.json"
     },
     {
+      "path": "parity/upstream/render_loopBegin.json",
+      "sha256": "e78e6fda0b3ed2cef53e6c13bc349c9f406249a3424ae8c6f0515271e8838db7",
+      "authority": "render/loopBegin/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/render_loopEnd.json",
+      "sha256": "2583be6cbbdd53b9a208af7b41c84840ed144ebf1abd7901c35425a3af44c686",
+      "authority": "render/loopEnd/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/render_meshLoader.json",
+      "sha256": "c23dfda6f5b83fd0aa70d2d7d27f8b2ff582bde294a099323f87240a2e2ba2ec",
+      "authority": "render/meshLoader/parity-case.json"
+    },
+    {
       "path": "parity/upstream/render_meshRender.json",
-      "sha256": "0e9336facb94c72d7625bd6d1e8e2773f57db0ea7f67202f90a605e7c73e3bf6",
+      "sha256": "db1f6363c93edbab1a0897951016166eb40aecb44584c57cb6d8f9d9d62ad18a",
       "authority": "render/meshRender/parity-case.json"
     },
     {
       "path": "parity/upstream/render_pointsBillboardRender.json",
-      "sha256": "bf319272e7021493f6b405b05129df17a11d30a06b366a7d8ac9e312c5f5001f",
+      "sha256": "bcf207d2b67b0afc716046e7f9864a7f84c2dadcb7bc832420b65ada226334df",
       "authority": "render/pointsBillboardRender/parity-case.json"
     },
     {
@@ -11546,7 +11796,7 @@
     },
     {
       "path": "parity/upstream/render_pointsRender.json",
-      "sha256": "b72527498263fc8f2cff744475e6f2cae33578149f65aa515f8239a9fbb8cf6a",
+      "sha256": "fcea0ba9c09998b3f32692a93fdb28cc8fe6f3a7419fd31aa47d3af804c2ddc8",
       "authority": "render/pointsRender/parity-case.json"
     },
     {
@@ -11555,14 +11805,29 @@
       "authority": "render/render3d/parity-case.json"
     },
     {
+      "path": "parity/upstream/render_renderCubemap3d.json",
+      "sha256": "767c4fbdb3ba0b326014028606d264790972f11e43e7f03afbf1197efbadab00",
+      "authority": "render/renderCubemap3d/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/render_renderCubemapSurface.json",
+      "sha256": "244e8bfe9de7e538efd1d0a8a2bbae62ac8ed929fb27f3f59e67815fce06ce71",
+      "authority": "render/renderCubemapSurface/parity-case.json"
+    },
+    {
       "path": "parity/upstream/render_renderLandscape3d.json",
-      "sha256": "52b5c5b1c922e9bc1479c4396a9c51b76a6caffb337473988dc2e1eaad1c0257",
+      "sha256": "8cf877a48ee9c404933f5707a5ac579ef1bf943d73cdb8cdaa7f900cba31f64a",
       "authority": "render/renderLandscape3d/parity-case.json"
     },
     {
       "path": "parity/upstream/render_renderLit3d.json",
       "sha256": "5d178659a5d786d796d0aa652e9b3113154979770a8cbaa95fac3074965fb8b0",
       "authority": "render/renderLit3d/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/synth_bitwise.json",
+      "sha256": "60d73e33f4fc02a7ac8ff91cec503927c84c4cd334d5023d614b01f7aec1d552",
+      "authority": "synth/bitwise/parity-case.json"
     },
     {
       "path": "parity/upstream/synth_cell.json",
@@ -11580,9 +11845,24 @@
       "authority": "synth/curl/parity-case.json"
     },
     {
+      "path": "parity/upstream/synth_gabor.json",
+      "sha256": "146440ed3e1fe21ac3346ab90858c3d404b48150f735a738a0f53d569f2d9d71",
+      "authority": "synth/gabor/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/synth_gradient.json",
+      "sha256": "4d9c517992dcb4bb659e923d34c13e5465f4ea938bd62b1b88ed7e20516d9e6d",
+      "authority": "synth/gradient/parity-case.json"
+    },
+    {
       "path": "parity/upstream/synth_julia.json",
       "sha256": "a3e9c9c24e126c8bc1e50e13bce89f88be91c8b9d131d4a260443880cd339d9d",
       "authority": "synth/julia/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/synth_mandala.json",
+      "sha256": "3e08737a5db7eda4e60d6ed5ff898cc486120762dd26e4079956d5613b32c838",
+      "authority": "synth/mandala/parity-case.json"
     },
     {
       "path": "parity/upstream/synth_mandelbrot.json",
@@ -11606,7 +11886,7 @@
     },
     {
       "path": "parity/upstream/synth_navierStokes.json",
-      "sha256": "f2cdde5a563eae4a943466799b37bdb6371d0ccfb42442819bfbdb114cb6a183",
+      "sha256": "3c4d315db962f8c0b2373cce250cc747ae032f74faf15061172cac41d453db2c",
       "authority": "synth/navierStokes/parity-case.json"
     },
     {
@@ -11630,19 +11910,34 @@
       "authority": "synth/pattern/parity-case.json"
     },
     {
+      "path": "parity/upstream/synth_perlin.json",
+      "sha256": "1610fa357de2b42169a390d50e4500349931f2acf380b0d2fa9083bfc7d9bf4a",
+      "authority": "synth/perlin/parity-case.json"
+    },
+    {
       "path": "parity/upstream/synth_polygon.json",
       "sha256": "89397e4d115db67b9720f159be7faf3ba038a74d086edc6bb917b82f903b4f95",
       "authority": "synth/polygon/parity-case.json"
     },
     {
       "path": "parity/upstream/synth_reactionDiffusion.json",
-      "sha256": "1bae224b87a772b6d2cd5b29fc0de7287a37099c585ed2462b4d475f903364e0",
+      "sha256": "398114688a067af4866240aeadd132d60f2bb4fd2081f57bd67d048be01743ea",
       "authority": "synth/reactionDiffusion/parity-case.json"
     },
     {
       "path": "parity/upstream/synth_remap.json",
-      "sha256": "d2a332f4d99f249f5c058a29679cbedf46cb87556c6b69075acfe0bccdd33cbf",
+      "sha256": "ec96e3b43e3a4d3842557b1cf206142bedd4be74f463031c5466034181055618",
       "authority": "synth/remap/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/synth_roll.json",
+      "sha256": "f8e19338c6facbea2388221e2063a6dd084f8512ceb9c94fc2d1c43c6e6c066d",
+      "authority": "synth/roll/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/synth_sacredGeometry.json",
+      "sha256": "1ba33c512a0c4a451f89cc4e933166e3cec7c9cb10ba1b16d7f715b0f792c733",
+      "authority": "synth/sacredGeometry/parity-case.json"
     },
     {
       "path": "parity/upstream/synth_scope.json",
@@ -11653,6 +11948,11 @@
       "path": "parity/upstream/synth_shape.json",
       "sha256": "b313615b63b4ad67e5145fdb16aa92edbf7690430ccc825cf6c9eef2d1e1456a",
       "authority": "synth/shape/parity-case.json"
+    },
+    {
+      "path": "parity/upstream/synth_solid.json",
+      "sha256": "e18434ebb2e5b596b68e79de7b65d180d6eb0d45c26ea37e336cba6709efe9ee",
+      "authority": "synth/solid/parity-case.json"
     },
     {
       "path": "parity/upstream/synth_spectrum.json",
@@ -11691,7 +11991,7 @@
     },
     {
       "path": "parity/upstream/synth3d_heightmap3d.json",
-      "sha256": "74b4938614784c41d5923e61327c6e96858d5458bb14adba3304ba0e9ce5634c",
+      "sha256": "db8e8268aa17d1d23d38a983b5e360acfa71524c41762b383e35cff2fa265645",
       "authority": "synth3d/heightmap3d/parity-case.json"
     },
     {
@@ -11700,49 +12000,14 @@
       "authority": "synth3d/noise3d/parity-case.json"
     },
     {
+      "path": "parity/upstream/synth3d_reactionDiffusion3d.json",
+      "sha256": "f6c9034408c301039c2ac5b7106abbf54aa5cca1fa7433dd69958235289c70e1",
+      "authority": "synth3d/reactionDiffusion3d/parity-case.json"
+    },
+    {
       "path": "parity/upstream/synth3d_shape3d.json",
       "sha256": "3a83fb063fa127681a218056439a6e88a7b0bb177cdb2306d70492c88d105bfa",
       "authority": "synth3d/shape3d/parity-case.json"
-    },
-    {
-      "path": "parity/upstream/classicNoisedeck_colorLab.json",
-      "sha256": "d4f9c005bcb2824c11bd86c39fe5fb6011d21289feba1ef41e2b38e1cd361786",
-      "authority": "classicNoisedeck/colorLab/parity-case.json"
-    },
-    {
-      "path": "parity/upstream/filter_tetraColorArray.json",
-      "sha256": "48a396d4c821841602389d9d5a7590cab818fcf8c6c922242d2717c2e9d41285",
-      "authority": "filter/tetraColorArray/parity-case.json"
-    },
-    {
-      "path": "parity/upstream/mixer_cellSplit.json",
-      "sha256": "97732db9c0ef3740f3fd9b1278d72a751101879aa25c1e5b948a935d481b0a80",
-      "authority": "mixer/cellSplit/parity-case.json"
-    },
-    {
-      "path": "parity/upstream/render_renderCubemap3d.json",
-      "sha256": "767c4fbdb3ba0b326014028606d264790972f11e43e7f03afbf1197efbadab00",
-      "authority": "render/renderCubemap3d/parity-case.json"
-    },
-    {
-      "path": "parity/upstream/render_renderCubemapSurface.json",
-      "sha256": "244e8bfe9de7e538efd1d0a8a2bbae62ac8ed929fb27f3f59e67815fce06ce71",
-      "authority": "render/renderCubemapSurface/parity-case.json"
-    },
-    {
-      "path": "parity/upstream/synth_gabor.json",
-      "sha256": "146440ed3e1fe21ac3346ab90858c3d404b48150f735a738a0f53d569f2d9d71",
-      "authority": "synth/gabor/parity-case.json"
-    },
-    {
-      "path": "parity/upstream/synth_gradient.json",
-      "sha256": "4d9c517992dcb4bb659e923d34c13e5465f4ea938bd62b1b88ed7e20516d9e6d",
-      "authority": "synth/gradient/parity-case.json"
-    },
-    {
-      "path": "parity/upstream/synth_perlin.json",
-      "sha256": "1610fa357de2b42169a390d50e4500349931f2acf380b0d2fa9083bfc7d9bf4a",
-      "authority": "synth/perlin/parity-case.json"
     }
   ]
 }

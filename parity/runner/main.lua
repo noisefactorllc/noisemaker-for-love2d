@@ -67,6 +67,11 @@ function love.load()
    local success,result=xpcall(function()
     if case.portable then local success,diagnostics=require('noisemaker').registerEffect(case.portable);if not success then error(json.encode(diagnostics)) end end
     local graph,diagnostics=compiler.compile(case.source);if not graph then error(json.encode(diagnostics)) end
+    local pin=case.qualification and case.qualification.edition
+    if pin and pin~=values.NULL then
+     local edition=assert(require('noisemaker.catalog.legacy_1x').getEdition(graph.shaders))
+     assert(graph.shadersEdition==pin.version and edition.revision==pin.revision,'Native fixture used a different legacy edition')
+    end
     local capture=case.capture or {};local fullWidth,fullHeight=capture.width or 257,capture.height or 129
     -- A tiled case renders at tile size, one tile region at a time (upstream setTileRegion).
     local tiles=capture.tiles
@@ -79,6 +84,7 @@ function love.load()
     else common=nativeMaxTextureSize end
     local volumeSizeChanges=normalizeVolumes(graph,common)
     r,diagnostics=renderer.new(graph,{width=width,height=height,texturePooling=capture.texturePooling==true});if not r then error(json.encode(diagnostics)) end
+    if capture.timeline then r._simulationClock=require('noisemaker.runtime.simulation_clock').new(capture.timeline.loopSeconds) end
     if capture.reset==false then error('A fresh case requires reset:true') end
     if capture.seed~=nil and capture.seed~=values.NULL and capture.seedPolicy~='authored' then
      local automation=require('noisemaker.runtime.automation')
@@ -92,7 +98,7 @@ function love.load()
      r.uniforms.seed=capture.seed
     end
     local consumed=values.array()
-    for _,spec in ipairs(capture.inputs or {}) do
+    local function uploadInput(spec)
      assert(not spec.asset:find('..',1,true) and spec.asset:sub(1,1)~='/','Input path must stay in root')
      assert(spec.assetRoot==nil or spec.assetRoot=='capture','Unknown input asset root')
      local assetRoot=spec.assetRoot=='capture' and parent(inputPath) or root
@@ -127,6 +133,7 @@ function love.load()
      end
      consumed[#consumed+1]={kind=spec.kind or 'texture',binding=spec.binding,sha256=spec.sha256,vertexCount=spec.vertexCount}
     end
+    if not capture.timeline then for _,spec in ipairs(capture.inputs or {}) do uploadInput(spec) end end
     local midi,midiSnapshot
     if capture.midi then
      assert(type(capture.midi)=='table' and type(capture.midi.notes)=='table' and
@@ -146,6 +153,19 @@ function love.load()
       midiSnapshot.notes[#midiSnapshot.notes+1]={channel=channel,key=key,velocity=velocity}
      end
     end
+    local consumedMidiMessages=values.array()
+    if capture.timeline and #capture.midiMessages>0 then midi={channels={},clockCount=0} end
+    local function applyInputs(frame)
+     for _,spec in ipairs(capture.inputs or {}) do
+      if spec.kind~='mesh' and (spec.afterFrame or capture.timeline.frames[1])==frame then uploadInput(spec) end
+     end
+     for _,message in ipairs(capture.midiMessages) do if message.afterFrame==frame then
+      assert(type(message.snapshot)=='table' and type(message.snapshot.channels)=='table','Missing MIDI host snapshot')
+      midi=message.snapshot
+      consumedMidiMessages[#consumedMidiMessages+1]={afterFrame=frame,data=message.data}
+     end end
+     if frame==capture.timeline.frames[1] then for _,spec in ipairs(capture.inputs or {}) do if spec.kind=='mesh' then uploadInput(spec) end end end
+    end
     local canvas
     local function selected()
      if not capture.surface then return captureBytes(canvas,width,height),nil end
@@ -158,20 +178,25 @@ function love.load()
      return captureBytes(texture,width,height,true),slot
     end
     local function renderAndCapture()
-     for i=0,(capture.frames or 1)-1 do
-      local time=(capture.time or .25)+(capture.advanceTime and i*(capture.deltaTime or 1/60) or 0)
-      canvas,diagnostics=r:render{time=time,deltaTime=referenceDeltaTime(time,capture.deltaTime or 0),frame=(capture.frame or 0)+i,midi=midi}
+     local schedule=capture.schedule or {}
+     if not capture.schedule then for i=0,(capture.frames or 1)-1 do
+      schedule[#schedule+1]={frame=(capture.frame or 0)+i,time=(capture.time or .25)+(capture.advanceTime and i*(capture.deltaTime or 1/60) or 0)}
+     end end
+     for _,entry in ipairs(schedule) do
+      canvas,diagnostics=r:render{time=entry.time,deltaTime=referenceDeltaTime(entry.time,capture.deltaTime or 0),frame=entry.frame,midi=midi}
       if not canvas then error(json.encode(diagnostics)) end
+      if entry.afterFrame~=nil then applyInputs(entry.afterFrame) end
      end
      local bytes,surfaceId=selected();local settled=not capture.settleMs or capture.settleMs==0
      if os.getenv('NM_PARITY_DEBUG_PRESENT')=='1' and not tiles then write(output..'/'..case.id..'.present.rgba',captureBytes(canvas,width,height)) end
      if not settled then
+      local settleTime=capture.timeline and schedule[#schedule].time or capture.time or .25
       local deadline=love.timer.getTime()+capture.settleMs/1000
       local nextFrame=(capture.frame or 0)+(capture.frames or 1)
       while love.timer.getTime()<deadline do
        love.timer.sleep(.25)
-       canvas,diagnostics=r:render{time=capture.time or .25,frame=nextFrame,midi=midi};if not canvas then error(json.encode(diagnostics)) end;nextFrame=nextFrame+1
-       canvas,diagnostics=r:render{time=capture.time or .25,frame=nextFrame,midi=midi};if not canvas then error(json.encode(diagnostics)) end;nextFrame=nextFrame+1
+       canvas,diagnostics=r:render{time=settleTime,frame=nextFrame,midi=midi};if not canvas then error(json.encode(diagnostics)) end;nextFrame=nextFrame+1
+       canvas,diagnostics=r:render{time=settleTime,frame=nextFrame,midi=midi};if not canvas then error(json.encode(diagnostics)) end;nextFrame=nextFrame+1
        local nextBytes,nextId=selected()
        if nextBytes==bytes then bytes,surfaceId=nextBytes,nextId;settled=true;break end
        bytes,surfaceId=nextBytes,nextId
@@ -214,7 +239,7 @@ function love.load()
      local rgba=love.image.newImageData(fullWidth,fullHeight,'rgba8',bytes);local png=rgba:encode('png')
      write(output..'/'..case.id..'.png',png:getString());png:release();rgba:release()
     end
-    return {id=case.id,status='rendered',width=fullWidth,height=fullHeight,tiles=tiles and {size={width,height},renderScale=tiles.renderScale or 1,count=(fullWidth/width)*(fullHeight/height)} or nil,passes=#graph.passes,captureSurface=capture.surface,surfaceId=surfaceId,settled=settled,consumed=consumed,midiSnapshot=midiSnapshot,commonMaxTextureSize=common,volumeSizeChanges=volumeSizeChanges}
+    return {id=case.id,status='rendered',width=fullWidth,height=fullHeight,tiles=tiles and {size={width,height},renderScale=tiles.renderScale or 1,count=(fullWidth/width)*(fullHeight/height)} or nil,passes=#graph.passes,captureSurface=capture.surface,surfaceId=surfaceId,settled=settled,consumed=consumed,midiSnapshot=midiSnapshot,consumedMidiMessages=consumedMidiMessages,commonMaxTextureSize=common,volumeSizeChanges=volumeSizeChanges}
    end,function(e)return tostring(e)end)
    if r then r:release() end
    for _,image in ipairs(borrowed) do image:release() end

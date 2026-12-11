@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { encodePortable, resolveReference } from './reference.mjs'
+import {legacyReference} from './legacy-reference.mjs'
 
 const NORMALIZER_VERSION = 3
 const DEFAULT_PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -205,14 +206,34 @@ async function compilerModules(root) {
     loadOptionalModule(root, 'shaders/src/portable/includes.js')
   ])
   await enums.mergeIntoEnums(stdEnums.stdEnums)
-  return { lang, expander, resources, compiler, canvas, enums, effect, portableDefinition, portableInstantiate, portableIncludes }
+  const pragma=await loadModule(root,'shaders/src/runtime/shaders-pragma.js')
+  return { lang, expander, resources, compiler, canvas, enums, effect, portableDefinition, portableInstantiate, portableIncludes, pragma, legacyEditions:new Map() }
 }
 
 async function exportCase(root, fixture, reference) {
   const result = { id: fixture.id, source: fixture.source, effects: [...fixture.effects], capture: fixture.capture ?? null, status: 'compiled', stages: {} }
   let stage = 'effect-loading'
   try {
-    await loadEffects(root, fixture.effects, reference)
+    let edition
+    if(fixture.qualification?.edition){
+      const pin=fixture.qualification.edition
+      edition=reference.legacyEditions.get(pin.version)
+      if(!edition){
+        const legacy=legacyReference(pin.version)
+        if(legacy.revision!==pin.revision)throw Error('Legacy fixture revision mismatch')
+        edition=reference.pragma.createLegacyEdition(pin.version,{kind:'host-provider'})
+        const manifest=JSON.parse(readFileSync(join(legacy.root,'shaders/effects/manifest.json'),'utf8'))
+        edition.manifest=manifest
+        reference.pragma.registerLegacyManifestStarterOps(edition)
+        for(const[id,entry]of Object.entries(manifest)){
+          const[namespace,name]=id.split('/')
+          const instance=await loadCatalogEffect(legacy.root,id,entry,reference)
+          reference.pragma.registerLegacyEffectInEdition(edition,{namespace,name,instance})
+        }
+        reference.legacyEditions.set(pin.version,edition)
+      }
+    }else await loadEffects(root, fixture.effects, reference)
+    const exportStages=()=>{
     stage = 'lex'
     const tokens = reference.lang.lex(fixture.source)
     result.stages.lex = encodePortable(tokens.map(token => ({ ...token, position: token.position ?? null })))
@@ -239,6 +260,7 @@ async function exportCase(root, fixture, reference) {
     result.stages.allocate = encodePortable(reference.resources.allocateResources(expansion.passes))
     stage = 'graph'
     const graph = reference.compiler.compileGraph(fixture.source)
+    if(edition)graph.shadersEdition=fixture.qualification.edition.version
     // Scene execution is outside this port's stable contract. Reject any active
     // scene data before omitting its inert schema defaults from comparison.
     if (graph._isScene !== false || graph.sceneIR !== null ||
@@ -248,6 +270,8 @@ async function exportCase(root, fixture, reference) {
     const { compiledAt: _compiledAt, _isScene, sceneIR, sceneVolumeAtlasScopes, ...semanticGraph } = graph
     result.stages.graph = encodeStage(semanticGraph)
     return result
+    }
+    return edition?reference.pragma.withLegacyEdition(edition,exportStages):exportStages()
   } catch (error) {
     if (stage === 'effect-loading' || !error?.diagnostic && !['ERR_COMPILATION_FAILED', 'ERR_EXPANSION_FAILED'].includes(error?.code) && !(error instanceof SyntaxError)) {
       throw new Error(`Reference export infrastructure failure in ${fixture.id} at ${stage}: ${error?.message ?? String(error)}`, { cause: error })

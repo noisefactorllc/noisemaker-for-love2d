@@ -102,7 +102,7 @@ end
 
 -- The upstream pool is opt-in. Restrict reuse to complete overwrites with
 -- disjoint lifetimes; persistent and partially written targets remain private.
-local function poolingPlan(graphValue,width,height,uniforms)
+local function poolingPlan(graphValue,width,height,uniforms,heldTextures)
   local spans,unsafe={},{}
   local function touch(id,index,write)
     if type(id)~='string' then return end
@@ -136,7 +136,7 @@ local function poolingPlan(graphValue,width,height,uniforms)
     local eligible=#members>1;local signature
     for index,id in ipairs(members) do
       local spec,span=graphValue.textures[id],spans[id]
-      if not span or not span.firstWrite or unsafe[id] or spec.persistent or spec.mipmaps or spec.is3D then eligible=false;break end
+      if not span or not span.firstWrite or unsafe[id] or spec.persistent or spec.mipmaps or spec.is3D or heldTextures and heldTextures[id] then eligible=false;break end
       local w,h,d=dimensions(spec,width,height,uniforms)
       local key=descriptor(w,h,d,spec)
       if signature and signature~=key then eligible=false;break end
@@ -151,7 +151,7 @@ local function poolingPlan(graphValue,width,height,uniforms)
   return aliases
 end
 
-function M.allocate(graphValue,width,height,uniforms,previous,texturePooling)
+function M.allocate(graphValue,width,height,uniforms,previous,texturePooling,heldTextures)
   local owned,created,reused,claimed={}, {}, {}, {}
   local textures,surfaces,descriptors={},{},{}
   local function acquire(old,w,h,d,spec)
@@ -167,7 +167,7 @@ function M.allocate(graphValue,width,height,uniforms,previous,texturePooling)
     end
     return texture
   end
-  local aliases=texturePooling and poolingPlan(graphValue,width,height,uniforms) or {}
+  local aliases=texturePooling and poolingPlan(graphValue,width,height,uniforms,heldTextures) or {}
   local pooled={}
   local ok,err=xpcall(function()
     for _,id in ipairs(graph.keys(graphValue.textures)) do

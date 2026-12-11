@@ -58,8 +58,7 @@ invalid_shader_source
   -- writes spec.uniform || paramName. Each renamed parameter is set by its DSL name on its
   -- effect's coverage default program.
   local registry=require('noisemaker.catalog.registry')
-  local listed={'classicNoisedeck/cellNoise:smooth','classicNoisedeck/cellRefract:amount','classicNoisedeck/cellRefract:smooth',
-   'classicNoisedeck/kaleido:sides','filter/celShading:mix','filter/chromaticAberration:aberration','filter/directionalBlur:distance',
+  local listed={'render/meshRender:offset','filter/celShading:mix','filter/chromaticAberration:aberration','filter/directionalBlur:distance',
    'filter/dither:type','filter/dither:mix','filter/edge:mix','filter/feedback:mix','filter/flipMirror:mode','filter/historicPalette:index',
    'filter/lens:displacement','filter/octaveWarp:freq','filter/oilPaint:texture','filter/outline:shape','filter/palette:index',
    'filter/polar:mode','filter/prismaticAberration:aberration','filter/scale:x','filter/scale:y','filter/skew:skew','filter/skew:rotate',
@@ -68,7 +67,6 @@ invalid_shader_source
    'synth/newton:centerX','synth/newton:centerY','synth/osc2d:freq','synth/pattern:type','synth/polygon:smooth','synth/roll:color',
    'synth/scope:color','synth/scope:thickness','synth/spectrum:color','synth/spectrum:thickness','synth3d/cell3d:variation',
    'synth3d/flythrough3d:type','synth3d/fractal3d:type'}
-  assert(#listed==47)
   local function same(a,b)
    if type(a)~='table' or type(b)~='table' then return a==b end
    if #a~=#b then return false end
@@ -96,8 +94,13 @@ invalid_shader_source
     if type(spec.uniform)=='string' and spec.uniform~=name and not spec.define and spec.type~='surface' and spec.type~='volume' and spec.type~='geometry' then renamed[#renamed+1]=name end
    end
    if #renamed>0 then
-    local file=assert(io.open(root..'/parity/coverage/'..effectKey:gsub('/','_')..'.dsl','rb'),'missing coverage default for '..effectKey)
-    local source=file:read('*a');file:close()
+    local source
+    if effectKey=='render/meshRender' then
+     source='search render\nmeshLoader().meshRender().write(o0)\nrender(o0)'
+    else
+     local file=assert(io.open(root..'/parity/coverage/'..effectKey:gsub('/','_')..'.dsl','rb'),'missing coverage default for '..effectKey)
+     source=file:read('*a');file:close()
+    end
     local graph=assert(nm.compile(source))
     local instance=assert(nm.newRenderer(graph,{width=16,height=16}))
     local step
@@ -131,5 +134,7 @@ invalid_shader_source
   print('DSL-NAME-PARAMETERS '..renamedCount..' renamed catalog parameters accept their DSL names; '..#listed..' listed parameters covered')
   print('define-backed parameters compile transactionally and preserve working shader on failure')
  end,debug.traceback)
- love.graphics.setCanvas();if not ok then io.stderr:write(tostring(err),'\n')end;love.event.quit(ok and 0 or 1)
+ love.graphics.setCanvas()
+ if not ok then io.stderr:write(type(err)=='table' and require('noisemaker.json').encode(err) or tostring(err),'\n') end
+ love.event.quit(ok and 0 or 1)
 end

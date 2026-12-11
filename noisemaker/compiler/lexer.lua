@@ -10,8 +10,10 @@ local punctuation = {['.']='DOT',['(']='LPAREN',[')']='RPAREN',['{']='LBRACE',['
   [';']='SEMICOLON',['+']='PLUS',['-']='MINUS',['*']='STAR',['/']='SLASH'}
 local function digit(c) return c and c >= 48 and c <= 57 end
 local function letter(c) return c and ((c >= 65 and c <= 90) or (c >= 97 and c <= 122)) end
+local function identifierPart(c) return letter(c) or digit(c) or c==95 end
 local function hex(c) return digit(c) or (c and ((c>=65 and c<=70) or (c>=97 and c<=102))) end
 function M.lex(source)
+  if type(source)~='string' then error('lex() expects a string source, got '..type(source),0) end
   local units, starts, ends = values.utf16(source)
   local n = #units
   local function u(i) return units[i+1] end
@@ -81,9 +83,14 @@ function M.lex(source)
         elseif c==118 and u(i+1)==101 and u(i+2)==108 and digit(u(i+3)) then prefix,tokenType=3,'VEL_REF'
         elseif c==114 and u(i+1)==103 and u(i+2)==98 and u(i+3)==97 and digit(u(i+4)) then prefix,tokenType=4,'RGBA_REF'
         elseif c==109 and u(i+1)==101 and u(i+2)==115 and u(i+3)==104 and digit(u(i+4)) then prefix,tokenType=4,'MESH_REF' end
+        local referenceEnd
         if tokenType then
-          local j=i+prefix
-          while j<n and digit(u(j)) do j=j+1 end
+          referenceEnd=i+prefix
+          while referenceEnd<n and digit(u(referenceEnd)) do referenceEnd=referenceEnd+1 end
+          if identifierPart(u(referenceEnd)) then tokenType=nil end
+        end
+        if tokenType then
+          local j=referenceEnd
           local lexeme=slice(i,j)
           if tokenType=='OUTPUT_REF' and (not tokens[#tokens] or tokens[#tokens].type~='DOT') and
             not lexeme:match('^o[0-7]$') then
@@ -105,13 +112,57 @@ function M.lex(source)
           if u(j)==61 and u(j+1)==62 then
             j=j+2
             while u(j)==32 or u(j)==9 do j=j+1 end
-            local depth,exprStart=0,j
+            local exprStart=j
+            local scanLine,scanCol=startLine,startCol+j-i
+            local parens,brackets,braces=0,0,0
             while j<n do
               local x=u(j)
-              if x==40 then depth=depth+1
-              elseif x==41 then if depth==0 then break end; depth=depth-1
-              elseif depth==0 and (x==44 or x==59 or x==10 or x==125) then break end
-              j=j+1
+              if x==47 and u(j+1)==47 then
+                while j<n and u(j)~=10 do j=j+1;scanCol=scanCol+1 end
+              elseif x==47 and u(j+1)==42 then
+                local commentStart,commentLine,commentCol=j,scanLine,scanCol
+                j,scanCol=j+2,scanCol+2
+                while j<n and not (u(j)==42 and u(j+1)==47) do
+                  if u(j)==10 then scanLine,scanCol=scanLine+1,1 else scanCol=scanCol+1 end
+                  j=j+1
+                end
+                if j>=n then
+                  fail('L003',string.format('Unterminated comment at line %d col %d',commentLine,commentCol),commentStart,n)
+                end
+                j,scanCol=j+2,scanCol+2
+              elseif x==34 or x==39 or x==96 then
+                local quote,quoteStart,quoteLine,quoteCol=x,j,scanLine,scanCol
+                j,scanCol=j+1,scanCol+1
+                while j<n and u(j)~=quote and (quote==96 or u(j)~=10) do
+                  if u(j)==92 and j+1<n then
+                    if u(j+1)==10 then scanLine,scanCol=scanLine+1,1 else scanCol=scanCol+2 end
+                    j=j+2
+                  else
+                    if u(j)==10 then scanLine,scanCol=scanLine+1,1 else scanCol=scanCol+1 end
+                    j=j+1
+                  end
+                end
+                if j>=n or (quote~=96 and u(j)==10) then
+                  fail('L002',string.format('Unterminated string literal at line %d col %d',quoteLine,quoteCol),quoteStart,j)
+                end
+                j,scanCol=j+1,scanCol+1
+              else
+                if x==40 then parens=parens+1
+                elseif x==41 then
+                  if parens==0 and brackets==0 and braces==0 then break end
+                  if parens>0 then parens=parens-1 end
+                elseif x==91 then brackets=brackets+1
+                elseif x==93 then
+                  if parens==0 and brackets==0 and braces==0 then break end
+                  if brackets>0 then brackets=brackets-1 end
+                elseif x==123 then braces=braces+1
+                elseif x==125 then
+                  if parens==0 and brackets==0 and braces==0 then break end
+                  if braces>0 then braces=braces-1 end
+                elseif parens==0 and brackets==0 and braces==0 and (x==44 or x==59 or x==10) then break end
+                if x==10 then scanLine,scanCol=scanLine+1,1 else scanCol=scanCol+1 end
+                j=j+1
+              end
             end
             add('FUNC',slice(exprStart,j):match('^%s*(.-)%s*$'),startLine,startCol,j)
             col,i=col+j-i,j

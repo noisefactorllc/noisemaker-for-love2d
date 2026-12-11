@@ -274,6 +274,26 @@ evaluateAutomation=function(config,time,range,external,depth,stack,context)
   return scale(value,range)
 end
 function M.resolve(value,time,paramSpec,externalState,context)
+  if type(value)=='table' and (values.isArray(value) or #value>0) then
+    local bound=false
+    for _,component in ipairs(value) do if automationType(component) then bound=true;break end end
+    if bound then
+      local result=values.array()
+      local ctx=context or {wallTime=wallTimeMillis()}
+      if ctx.wallTime==nil then ctx={wallTime=wallTimeMillis(),legacy1x=ctx.legacy1x} end
+      for index,component in ipairs(value) do
+        if automationType(component) then
+          local min=paramSpec and paramSpec.min
+          local max=paramSpec and paramSpec.max
+          if type(min)=='table' then min=min[index] end
+          if type(max)=='table' then max=max[index] end
+          local range=finite(min) and finite(max) and {min=min,max=max} or nil
+          result[index]=evaluateAutomation(component,time,range,externalState or {},0,{},ctx)
+        else result[index]=component end
+      end
+      return result
+    end
+  end
   if not automationType(value) then return value end
   local ctx=context or {wallTime=wallTimeMillis()}
   if ctx.wallTime==nil then ctx={wallTime=wallTimeMillis(),legacy1x=ctx.legacy1x} end

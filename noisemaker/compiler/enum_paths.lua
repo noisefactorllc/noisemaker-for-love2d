@@ -3,13 +3,20 @@ function M.normalizeMemberPath(value)
   if value==nil or value==false then return nil end
   local parts={}
   if type(value)=='table' then
-    for _,v in ipairs(value) do if type(v)=='string' and #v>0 then parts[#parts+1]=v end end
+    for _,v in ipairs(value) do
+      if type(v)=='string' then
+        local trimmed=v:match('^%s*(.-)%s*$')
+        if #trimmed>0 then parts[#parts+1]=trimmed end
+      end
+    end
   elseif type(value)=='string' then
     for part in value:gmatch('[^.]+') do
       local trimmed=part:match('^%s*(.-)%s*$')
       if #trimmed>0 then parts[#parts+1]=trimmed end
     end
-  elseif type(value)=='number' then parts[1]=tostring(value)
+  elseif type(value)=='number' then
+    if value~=value or value==math.huge or value==-math.huge then return nil end
+    parts[1]=require('noisemaker.compiler.values').formatJSNumber(value)
   else return nil end
   return #parts>0 and parts or nil
 end
@@ -49,7 +56,7 @@ function M.stripEnumPrefix(path,prefix)
   prefix=M.normalizeMemberPath(prefix)
   if not path or not prefix then return path end
   if M.pathStartsWith(path,prefix) then return suffix(path,#prefix+1) end
-  for i=#prefix,2,-1 do
+  for i=2,#prefix do
     local ending=suffix(prefix,i)
     if M.pathStartsWith(path,ending) then return suffix(path,#ending+1) end
   end

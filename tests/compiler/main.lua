@@ -1,6 +1,10 @@
 local source = love.filesystem.getSource()
 local root = source .. '/../..'
 package.path = root .. '/?.lua;' .. root .. '/?/init.lua;' .. package.path
+if os.getenv('NM_RANDOM_INPUT') then
+  dofile(root .. '/tests/compiler/random_runner.lua')
+  os.exit(0)
+end
 if os.getenv('NM_FRONTEND_INPUT') then
   dofile(root .. '/tests/compiler/frontend.lua')
   os.exit(0)
@@ -15,7 +19,14 @@ if os.getenv('NM_PORTABLE_INPUT') then
 end
 local ok, err = xpcall(function()
   assert(jit and jit.version, 'compiler tests require LuaJIT')
+  dofile(root .. '/tests/compiler/discrete_int_bounds.lua')
   dofile(root .. '/tests/compiler/diagnostics.lua')
+  dofile(root .. '/tests/compiler/f_language.lua')
+  dofile(root .. '/tests/compiler/f_resources.lua')
+  dofile(root .. '/tests/compiler/f_state.lua')
+  dofile(root .. '/tests/compiler/f_nonfinite.lua')
+  dofile(root .. '/tests/compiler/f_view_defaults.lua')
+  dofile(root .. '/tests/compiler/f_simulation.lua')
   dofile(root .. '/tests/compiler/graph.lua')
   local compiler = require('noisemaker.compiler.init')
   local program = 'search synth\nsolid(color: #ff0000).write(o0)\nrender(o0)'
@@ -36,6 +47,8 @@ local ok, err = xpcall(function()
     local file=assert(io.open(path,'rb'))
     local bytes=file:read('*a'); file:close(); return bytes
   end
+  dofile(root .. '/tests/compiler/f_draws.lua')(json.decode(read(root .. '/tests/fixtures/seeded-draws.json')))
+  dofile(root .. '/tests/compiler/f_seeded_programs.lua')(json.decode(read(root .. '/tests/fixtures/seeded-draws.json')))
   for _,item in ipairs({
     {name='portableRings',shaders={rings='rings.glsl'}},
     {name='portableEdgeGlow',shaders={edges='edgeGlow-edges.glsl',combine='edgeGlow-combine.glsl'}}

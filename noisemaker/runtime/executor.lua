@@ -56,6 +56,26 @@ local function jsInt(value, truncate)
   if number == 0 then number = 0 end
   return number
 end
+local function legacyEdition(renderer)
+  local tag=renderer.graph and (renderer.graph.shaders or renderer.graph.shadersEdition)
+  return (type(tag)=='string' and tag:match('^1')~=nil)
+    or (type(tag)=='table' and type(tag.value)=='string' and tag.value:match('^1')~=nil)
+end
+local radianRenderers={pointsRender=true,pointsBillboardRender=true,renderLandscape3d=true}
+local function submissionUniforms(renderer,pass,uniforms)
+  if pass.effectNamespace~='render' or not radianRenderers[pass.effectFunc] or legacyEdition(renderer) then return uniforms end
+  local degrees=uniforms and uniforms.rotation
+  local rotation
+  if type(degrees)=='number' then rotation=degrees*math.pi/180
+  elseif type(degrees)=='table' and (values.isArray(degrees) or #degrees>0) then
+    rotation=values.array{}
+    for i=1,#degrees do rotation[i]=jsNumber(degrees[i])*math.pi/180 end
+  else return uniforms end
+  local result={}
+  for name,value in pairs(uniforms) do result[name]=value end
+  result.rotation=rotation
+  return result
+end
 local function send(shader, name, value, spec, truncateInt)
   if not actual(value) or not shader:hasUniform(name) then return end
   local ty = spec and spec.type or ''
@@ -206,9 +226,7 @@ local function bindInputs(renderer, pass, info, shader, uniforms, globals, reads
   if info.uniforms.nmRemapDataTexture then
     send(shader, 'nmRemapDataTexture', remapData(renderer, info, uniforms, globals), info.uniforms.nmRemapDataTexture)
   end
-  local shadersTag = renderer.graph and (renderer.graph.shaders or renderer.graph.shadersEdition)
-  local legacy1x = (type(shadersTag) == 'string' and shadersTag:match('^1') ~= nil)
-    or (type(shadersTag) == 'table' and type(shadersTag.value) == 'string' and shadersTag.value:match('^1') ~= nil)
+  local legacy1x = legacyEdition(renderer)
   for name, spec in pairs(info.uniforms) do
     if not (pass.inputs and pass.inputs[name]) and name ~= 'nmRemapDataTexture' then
       if spec.type == 'sampler2D' and (spec.count or 1) == 1 then
@@ -342,6 +360,7 @@ local function finishAlpha(renderer, attachments, buffers, mesh, merge, copy)
   end
 end
 function M.execute(renderer, pass, uniforms, globals, reads, writes)
+  uniforms=submissionUniforms(renderer,pass,uniforms)
   local g = love.graphics
   g.push('all')
   local ok, err = xpcall(function()

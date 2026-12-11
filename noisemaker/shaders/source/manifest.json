@@ -2,10 +2,10 @@
   "schema": 1,
   "authority": {
     "repository": "https://github.com/noisefactorllc/noisemaker",
-    "commit": "24250c8c69610017b1413ccb9dc29a627663a790"
+    "commit": "74aae7c5dd3a641a74131651a82104897d57e2dc"
   },
-  "sourceCount": 317,
-  "programCount": 309,
+  "sourceCount": 312,
+  "programCount": 303,
   "programs": {
     "classicNoisedeck/bitEffects/bitEffects": {
       "effect": "classicNoisedeck/bitEffects",
@@ -18,50 +18,6 @@
         }
       }
     },
-    "classicNoisedeck/caustic/caustic": {
-      "effect": "classicNoisedeck/caustic",
-      "program": "caustic",
-      "files": {
-        "glsl": {
-          "path": "noisemaker/shaders/source/classicNoisedeck/caustic/glsl/caustic.glsl",
-          "sha256": "601d01e7ba6b3a9d97c760c14401541d6d37e03826a83bd3c492491a7abba5d0",
-          "bytes": 15637
-        }
-      }
-    },
-    "classicNoisedeck/cellNoise/cellNoise": {
-      "effect": "classicNoisedeck/cellNoise",
-      "program": "cellNoise",
-      "files": {
-        "glsl": {
-          "path": "noisemaker/shaders/source/classicNoisedeck/cellNoise/glsl/cellNoise.glsl",
-          "sha256": "bd71605f96541f445e435ca5f65d5b80c5ee7b1e29b136cea4a63ec30431e651",
-          "bytes": 9635
-        }
-      }
-    },
-    "classicNoisedeck/cellRefract/cellRefract": {
-      "effect": "classicNoisedeck/cellRefract",
-      "program": "cellRefract",
-      "files": {
-        "glsl": {
-          "path": "noisemaker/shaders/source/classicNoisedeck/cellRefract/glsl/cellRefract.glsl",
-          "sha256": "ada20a78762ccfa36b83995b7020f37e434e23da20650027ffa1784a8344430b",
-          "bytes": 13642
-        }
-      }
-    },
-    "classicNoisedeck/coalesce/coalesce": {
-      "effect": "classicNoisedeck/coalesce",
-      "program": "coalesce",
-      "files": {
-        "glsl": {
-          "path": "noisemaker/shaders/source/classicNoisedeck/coalesce/glsl/coalesce.glsl",
-          "sha256": "8141548c1de6aa0da2dccf4599c2a1bf29a26321c837fa4802103014587a919b",
-          "bytes": 9885
-        }
-      }
-    },
     "classicNoisedeck/colorLab/colorLab": {
       "effect": "classicNoisedeck/colorLab",
       "program": "colorLab",
@@ -70,17 +26,6 @@
           "path": "noisemaker/shaders/source/classicNoisedeck/colorLab/glsl/colorLab.glsl",
           "sha256": "8fb3a991281479e65376151223e52e23ea7b7301c391788feca855a66ceabdcc",
           "bytes": 9199
-        }
-      }
-    },
-    "classicNoisedeck/composite/composite": {
-      "effect": "classicNoisedeck/composite",
-      "program": "composite",
-      "files": {
-        "glsl": {
-          "path": "noisemaker/shaders/source/classicNoisedeck/composite/glsl/composite.glsl",
-          "sha256": "b6ff5bd8b3b0f98499f91b8a9ec679b88e08a123f9662157801543429bdd4a79",
-          "bytes": 6043
         }
       }
     },
@@ -117,17 +62,6 @@
         }
       }
     },
-    "classicNoisedeck/kaleido/kaleido": {
-      "effect": "classicNoisedeck/kaleido",
-      "program": "kaleido",
-      "files": {
-        "glsl": {
-          "path": "noisemaker/shaders/source/classicNoisedeck/kaleido/glsl/kaleido.glsl",
-          "sha256": "2cf9e5528e3b19debec7e9761afbcf0f47452a124dd4bef74b907b2ee67f9642",
-          "bytes": 27493
-        }
-      }
-    },
     "classicNoisedeck/lensDistortion/lensDistortion": {
       "effect": "classicNoisedeck/lensDistortion",
       "program": "lensDistortion",
@@ -136,50 +70,6 @@
           "path": "noisemaker/shaders/source/classicNoisedeck/lensDistortion/glsl/lensDistortion.glsl",
           "sha256": "925f4150c4029d13c35de55203d58cb91d8a1f9abfb8146fbb40dcf7cfc1b402",
           "bytes": 8192
-        }
-      }
-    },
-    "classicNoisedeck/moodscape/moodscape": {
-      "effect": "classicNoisedeck/moodscape",
-      "program": "moodscape",
-      "files": {
-        "glsl": {
-          "path": "noisemaker/shaders/source/classicNoisedeck/moodscape/glsl/moodscape.glsl",
-          "sha256": "c93cc8744c2368446fe6214a80cdc9e6fd8b36b1dee89f511812c7ba2f0145dc",
-          "bytes": 19551
-        }
-      }
-    },
-    "classicNoisedeck/noise/noise": {
-      "effect": "classicNoisedeck/noise",
-      "program": "noise",
-      "files": {
-        "glsl": {
-          "path": "noisemaker/shaders/source/classicNoisedeck/noise/glsl/noise.glsl",
-          "sha256": "276b5ca70973c57057adb389d8cb49946a0bdedb4486ffafbaa8e8e876d14a9a",
-          "bytes": 32519
-        }
-      }
-    },
-    "classicNoisedeck/noise3d/noise3d": {
-      "effect": "classicNoisedeck/noise3d",
-      "program": "noise3d",
-      "files": {
-        "glsl": {
-          "path": "noisemaker/shaders/source/classicNoisedeck/noise3d/glsl/noise3d.glsl",
-          "sha256": "ad1bbcfe511216aadec7d0bfbf53e1b1317a333bcc0d31cd29203c6a73b83cd3",
-          "bytes": 19646
-        }
-      }
-    },
-    "classicNoisedeck/refract/refract": {
-      "effect": "classicNoisedeck/refract",
-      "program": "refract",
-      "files": {
-        "glsl": {
-          "path": "noisemaker/shaders/source/classicNoisedeck/refract/glsl/refract.glsl",
-          "sha256": "d9675b5de9c329aa619f4ef68129611faac8cbe515b6e80aa8528c593a49cfa2",
-          "bytes": 7973
         }
       }
     },
@@ -194,17 +84,6 @@
         }
       }
     },
-    "classicNoisedeck/shapes/shapes": {
-      "effect": "classicNoisedeck/shapes",
-      "program": "shapes",
-      "files": {
-        "glsl": {
-          "path": "noisemaker/shaders/source/classicNoisedeck/shapes/glsl/shapes.glsl",
-          "sha256": "a9885b0ceeb5d73bf5c851775d28f9d948fb0521bbc6b42d2b4afc206f5ec7e5",
-          "bytes": 21215
-        }
-      }
-    },
     "classicNoisedeck/shapes3d/shapes3d": {
       "effect": "classicNoisedeck/shapes3d",
       "program": "shapes3d",
@@ -213,17 +92,6 @@
           "path": "noisemaker/shaders/source/classicNoisedeck/shapes3d/glsl/shapes3d.glsl",
           "sha256": "e17550180972bf97883c33eb4b280bfb3456d9212162c91e76cc8befbae941dc",
           "bytes": 16075
-        }
-      }
-    },
-    "classicNoisedeck/splat/splat": {
-      "effect": "classicNoisedeck/splat",
-      "program": "splat",
-      "files": {
-        "glsl": {
-          "path": "noisemaker/shaders/source/classicNoisedeck/splat/glsl/splat.glsl",
-          "sha256": "5e334703ddad3c16700adf20d2f1515303a5bef92a5b87bed92ff1a9928cfbf7",
-          "bytes": 5138
         }
       }
     },
@@ -312,6 +180,17 @@
           "path": "noisemaker/shaders/source/filter/bulge/glsl/bulge.glsl",
           "sha256": "87f26ffa13ffe946d94d92a00bd45ca3a9787b9ee402dfe04ebc3d4a911eb170",
           "bytes": 2352
+        }
+      }
+    },
+    "filter/cellRefract/cellRefract": {
+      "effect": "filter/cellRefract",
+      "program": "cellRefract",
+      "files": {
+        "glsl": {
+          "path": "noisemaker/shaders/source/filter/cellRefract/glsl/cellRefract.glsl",
+          "sha256": "4e88b245fa7de60ebe5a2731d3c739ec21e127b0f67fb1b67e6f24c4a2e76b2f",
+          "bytes": 13424
         }
       }
     },
@@ -601,14 +480,14 @@
         }
       }
     },
-    "filter/fibers/fibersBlend": {
+    "filter/fibers/fibers": {
       "effect": "filter/fibers",
-      "program": "fibersBlend",
+      "program": "fibers",
       "files": {
         "glsl": {
-          "path": "noisemaker/shaders/source/filter/fibers/glsl/fibersBlend.glsl",
-          "sha256": "3c541fbfa45fa98cbfd67c2c7c8a91e4167867a3935681163260733c19cb7575",
-          "bytes": 430
+          "path": "noisemaker/shaders/source/filter/fibers/glsl/fibers.glsl",
+          "sha256": "aede248de0ba0eed115e0f25f6146d40cf30ac7614a087f4083cd0f9e0ff407a",
+          "bytes": 2730
         }
       }
     },
@@ -651,8 +530,8 @@
       "files": {
         "glsl": {
           "path": "noisemaker/shaders/source/filter/glyphMap/glsl/glyphMap.glsl",
-          "sha256": "dc0af9a6a6fb4d0cd62ea25c4508a714a36a1dc66923f5578d91ac190d9f4dd6",
-          "bytes": 8145
+          "sha256": "50e99c4edb5f3668154ddb507e8421d91975fe3a51741e0411c14f0ab3c9ff6d",
+          "bytes": 8360
         }
       }
     },
@@ -750,8 +629,8 @@
       "files": {
         "glsl": {
           "path": "noisemaker/shaders/source/filter/halftone/glsl/halftone.glsl",
-          "sha256": "063ddb13f5fffc6f957d4be0a60b0408ff706d6111fd4e3ba52582f7507c7ad7",
-          "bytes": 8440
+          "sha256": "e0fcfa999aac18cacf4053027dda0121e7cd6df7eb44a095f368ee4825efa369",
+          "bytes": 9272
         }
       }
     },
@@ -818,6 +697,17 @@
           "path": "noisemaker/shaders/source/filter/invert/glsl/inv.glsl",
           "sha256": "a18fa342ca8507983495ff5eeaaa7704f227b58d476cf413476b230cbd5d6de4",
           "bytes": 736
+        }
+      }
+    },
+    "filter/kaleido/kaleido": {
+      "effect": "filter/kaleido",
+      "program": "kaleido",
+      "files": {
+        "glsl": {
+          "path": "noisemaker/shaders/source/filter/kaleido/glsl/kaleido.glsl",
+          "sha256": "36479ec59c6869fcdfeb7284fde57988e4b1e111866b3108c410ee96af5bf547",
+          "bytes": 26623
         }
       }
     },
@@ -1113,8 +1003,8 @@
       "files": {
         "glsl": {
           "path": "noisemaker/shaders/source/filter/patchwork/glsl/patchwork.glsl",
-          "sha256": "39e866a841c98d5c716ab853b23bc9dea919585f135e5010d264d2bb3a04b53e",
-          "bytes": 10534
+          "sha256": "63f751521f555c388edcdbaed74597ca00d3cd04b78b8982a8c68135109a2c1f",
+          "bytes": 10762
         }
       }
     },
@@ -1316,6 +1206,17 @@
         }
       }
     },
+    "filter/refract/refract": {
+      "effect": "filter/refract",
+      "program": "refract",
+      "files": {
+        "glsl": {
+          "path": "noisemaker/shaders/source/filter/refract/glsl/refract.glsl",
+          "sha256": "d9675b5de9c329aa619f4ef68129611faac8cbe515b6e80aa8528c593a49cfa2",
+          "bytes": 7973
+        }
+      }
+    },
     "filter/reindex/nmReindexApply": {
       "effect": "filter/reindex",
       "program": "nmReindexApply",
@@ -1470,14 +1371,14 @@
         }
       }
     },
-    "filter/scratches/scratchesBlend": {
+    "filter/scratches/scratches": {
       "effect": "filter/scratches",
-      "program": "scratchesBlend",
+      "program": "scratches",
       "files": {
         "glsl": {
-          "path": "noisemaker/shaders/source/filter/scratches/glsl/scratchesBlend.glsl",
-          "sha256": "db76fc1b477acfa7e9a2d22ca532a9d29ed4034ec695d4f4b75ed8741ce63c63",
-          "bytes": 504
+          "path": "noisemaker/shaders/source/filter/scratches/glsl/scratches.glsl",
+          "sha256": "bfafcbc849285c592f40773eaa9c3108b172c8c565e3fd0df63b130a9ddb629b",
+          "bytes": 1831
         }
       }
     },
@@ -1701,14 +1602,14 @@
         }
       }
     },
-    "filter/strayHair/strayHairBlend": {
+    "filter/strayHair/strayHair": {
       "effect": "filter/strayHair",
-      "program": "strayHairBlend",
+      "program": "strayHair",
       "files": {
         "glsl": {
-          "path": "noisemaker/shaders/source/filter/strayHair/glsl/strayHairBlend.glsl",
-          "sha256": "bacff9ec121ac6e28d377702145eb14cdd8dfa2cbfc4ec9ba89765f658b1345c",
-          "bytes": 682
+          "path": "noisemaker/shaders/source/filter/strayHair/glsl/strayHair.glsl",
+          "sha256": "655deb2cc6000cd4156a22ea58e9156badaf87949ba2b8b2dd6bc58f961d942f",
+          "bytes": 1980
         }
       }
     },
@@ -2173,6 +2074,28 @@
         }
       }
     },
+    "mixer/coalesce/coalesce": {
+      "effect": "mixer/coalesce",
+      "program": "coalesce",
+      "files": {
+        "glsl": {
+          "path": "noisemaker/shaders/source/mixer/coalesce/glsl/coalesce.glsl",
+          "sha256": "8141548c1de6aa0da2dccf4599c2a1bf29a26321c837fa4802103014587a919b",
+          "bytes": 9885
+        }
+      }
+    },
+    "mixer/composite/composite": {
+      "effect": "mixer/composite",
+      "program": "composite",
+      "files": {
+        "glsl": {
+          "path": "noisemaker/shaders/source/mixer/composite/glsl/composite.glsl",
+          "sha256": "b6ff5bd8b3b0f98499f91b8a9ec679b88e08a123f9662157801543429bdd4a79",
+          "bytes": 6043
+        }
+      }
+    },
     "mixer/distortion/distortion": {
       "effect": "mixer/distortion",
       "program": "distortion",
@@ -2333,8 +2256,8 @@
       "files": {
         "glsl": {
           "path": "noisemaker/shaders/source/points/dla/glsl/agent.glsl",
-          "sha256": "cae55bc611428b4e6938a79814898c8bda2a3af19b303502ec5b77f5479b88f9",
-          "bytes": 7791
+          "sha256": "6086b8558481afd20c20a262c525a81643e062dab622c80ef4695dfe2db84063",
+          "bytes": 7487
         }
       }
     },
@@ -2393,8 +2316,8 @@
       "files": {
         "glsl": {
           "path": "noisemaker/shaders/source/points/flock/glsl/agent.glsl",
-          "sha256": "3be70196fe1ffee473c7352e5a13d600f507a1bb6f6005622d1c1d03f8b6c156",
-          "bytes": 11303
+          "sha256": "6f76ac69b3d08dd44b649976fb9af4ca4dc8900f0afbe0d1009235ed740a33bc",
+          "bytes": 10910
         }
       }
     },
@@ -2415,8 +2338,8 @@
       "files": {
         "glsl": {
           "path": "noisemaker/shaders/source/points/flow/glsl/agent.glsl",
-          "sha256": "f8149c037daa3172ccafdb0ffcadbebad3a5fd7d3b9fa1112861518cddfede06",
-          "bytes": 7515
+          "sha256": "aad6cd922fcccc6db3411925fdeec014b91c631402fc3e66daf0f5a33bea1f24",
+          "bytes": 7193
         }
       }
     },
@@ -2437,8 +2360,8 @@
       "files": {
         "glsl": {
           "path": "noisemaker/shaders/source/points/heightGrid/glsl/agent.glsl",
-          "sha256": "1a026b7c2f347e7d41e58d81b1674b000d73bd77be1d983e4b58ee8a89be248a",
-          "bytes": 1607
+          "sha256": "800875cbd1b174a52f4bffa1ad513ef4eb9bba334d1363007435381fc51a9db2",
+          "bytes": 2005
         }
       }
     },
@@ -2459,8 +2382,8 @@
       "files": {
         "glsl": {
           "path": "noisemaker/shaders/source/points/hydraulic/glsl/agent.glsl",
-          "sha256": "02bff511e46a3e32cfd7d2aa0c8d49d24a9590441c8900379241ba210a06a0fc",
-          "bytes": 7967
+          "sha256": "2385a6f6cd1a235a8db96f7b933394c9beaf089b300956943883dcc90a6a83c4",
+          "bytes": 7643
         }
       }
     },
@@ -2481,8 +2404,8 @@
       "files": {
         "glsl": {
           "path": "noisemaker/shaders/source/points/lenia/glsl/agentField.glsl",
-          "sha256": "b5f996e1d84485c4726801aed539690cd242529a81d2101f98cb8ef2ccc56d87",
-          "bytes": 5099
+          "sha256": "10216b6e848e062392edf02f2b7bafbfdbbce53f588eff37d1f7e29a35c0108b",
+          "bytes": 4717
         }
       }
     },
@@ -2541,8 +2464,19 @@
       "files": {
         "glsl": {
           "path": "noisemaker/shaders/source/points/life/glsl/agent.glsl",
-          "sha256": "60421e21ac31334ab7fa23c20d8dedd97a8285580ea85a110b5a347a44adca1e",
-          "bytes": 9685
+          "sha256": "15c2644701f71406c91391b8a8e39ff1cf562a656aadf169c80942c9a23f3dab",
+          "bytes": 9702
+        }
+      }
+    },
+    "points/life/baseColor": {
+      "effect": "points/life",
+      "program": "baseColor",
+      "files": {
+        "glsl": {
+          "path": "noisemaker/shaders/source/points/life/glsl/baseColor.glsl",
+          "sha256": "501445a4b01d1d905fd8e6a9c8b64a355957887792a13f044a02de6da4e22e60",
+          "bytes": 1116
         }
       }
     },
@@ -2574,8 +2508,8 @@
       "files": {
         "glsl": {
           "path": "noisemaker/shaders/source/points/physarum/glsl/agent.glsl",
-          "sha256": "a9b21cee808cf70e7d29d05f27bdf9bd598ef1f5ac8dae492e6541cf21456e2f",
-          "bytes": 6510
+          "sha256": "73538a96778bca8c82a82e21ba891d7d04cea737e7f8b1f3c91b8a725eeb8dec",
+          "bytes": 6206
         }
       }
     },
@@ -2623,8 +2557,8 @@
       "files": {
         "glsl": {
           "path": "noisemaker/shaders/source/points/physical/glsl/agent.glsl",
-          "sha256": "06f3afef8efeaba67f1babf129ee107b06e860ec8458e270ce404fc770b46615",
-          "bytes": 5690
+          "sha256": "ce1e165d97c42ea0d455214fadc6101a80c6c72a4e3aa9e8e0214ad68428b1f2",
+          "bytes": 5427
         }
       }
     },
@@ -2689,13 +2623,13 @@
       "files": {
         "frag": {
           "path": "noisemaker/shaders/source/render/meshRender/glsl/render.frag",
-          "sha256": "b39386c2cb0877e2381fd04c8fc9cb6e51f7126801f91faac11fb75e54d6c873",
-          "bytes": 2047
+          "sha256": "38fbad500bdb2d7f78bb29185ab22a19f895b5bb28c8984db666a420efc3b39c",
+          "bytes": 2305
         },
         "vert": {
           "path": "noisemaker/shaders/source/render/meshRender/glsl/render.vert",
-          "sha256": "a4baf8432c78f411ba28782c3f1276aa08c7448a4e748ce864a1c9178d34ddb9",
-          "bytes": 2998
+          "sha256": "eee8c7eb141d7934acfed84cf81bf3d56a1f6a6631f835c72ee27f7135a586ab",
+          "bytes": 3985
         }
       }
     },
@@ -2743,8 +2677,8 @@
         },
         "vert": {
           "path": "noisemaker/shaders/source/render/pointsBillboardRender/glsl/deposit.vert",
-          "sha256": "77e027d2917305a9955c58d321e02b57c3d70b2a01de17458a22b5bf6a9688cf",
-          "bytes": 8564
+          "sha256": "45ef306f3fcb7dce20e3c31157a1096169fef10b35ea65fb830655592ff8ede3",
+          "bytes": 10014
         }
       }
     },
@@ -2754,8 +2688,8 @@
       "files": {
         "glsl": {
           "path": "noisemaker/shaders/source/render/pointsBillboardRender/glsl/depthKeys.glsl",
-          "sha256": "70435ced4eaad1f78853ff17996a72d3b212330f3c95dc32503221f061f44fa9",
-          "bytes": 1161
+          "sha256": "1b502635b3035566ef85892e01ffbe0c2e1afcaa9145e31688653d4439898ca1",
+          "bytes": 1670
         }
       }
     },
@@ -2809,8 +2743,8 @@
       "files": {
         "glsl": {
           "path": "noisemaker/shaders/source/render/pointsEmit/glsl/init.glsl",
-          "sha256": "cd266c795b298b372f077e6aeb6f862c75a0970999fba2f87c4462b322592402",
-          "bytes": 5236
+          "sha256": "0f30e7db083b84345f464934d858a6b99806c386da8f4219b54ab16ab41fb864",
+          "bytes": 5770
         }
       }
     },
@@ -2858,8 +2792,8 @@
         },
         "vert": {
           "path": "noisemaker/shaders/source/render/pointsRender/glsl/deposit.vert",
-          "sha256": "ab122602e94199971cc41d028a9bbd12c07e50e1e34476575d3a86bf79a1fe19",
-          "bytes": 4227
+          "sha256": "b9165d07e404760fc022156da7a8d735f6e753a6674d7fe4658d0680aea798c6",
+          "bytes": 4704
         }
       }
     },
@@ -2913,8 +2847,8 @@
       "files": {
         "glsl": {
           "path": "noisemaker/shaders/source/render/renderLandscape3d/glsl/landscape.glsl",
-          "sha256": "179f6394c13db68de0b2c0f07551c7a661380b7335421c36c4a3389792ac5f43",
-          "bytes": 14915
+          "sha256": "fcddc7f09299f53715432bae73e861066e3ac55eed5c1aeea258692ae9a9ca41",
+          "bytes": 16888
         }
       }
     },
@@ -2924,8 +2858,8 @@
       "files": {
         "glsl": {
           "path": "noisemaker/shaders/source/render/renderLit3d/glsl/renderLit3d.glsl",
-          "sha256": "8129bf08ffef71df58ac24dd5838795c173b9744765f807c36c3fd845e2f4f93",
-          "bytes": 12414
+          "sha256": "d828f2e4d40ebbf9bcbc8acf3b1492e4748aeb125ddf37a7fb18d89d36be8110",
+          "bytes": 14855
         }
       }
     },
@@ -3155,8 +3089,8 @@
       "files": {
         "glsl": {
           "path": "noisemaker/shaders/source/synth/navierStokes/glsl/nsSplat.glsl",
-          "sha256": "c3e88bac9c8afa8ed31baec34756db36ad30dd0e73588b35ffc320cba36d3f37",
-          "bytes": 3251
+          "sha256": "72bdddc9c37dcbeb89bff41c029fd7a282c922e8f8a18bc8070140d92198dc6a",
+          "bytes": 3105
         }
       }
     },
@@ -3166,8 +3100,8 @@
       "files": {
         "glsl": {
           "path": "noisemaker/shaders/source/synth/newton/glsl/newton.glsl",
-          "sha256": "603090e299ccb08fd4db4bf54a2aa6668ed81be971a84a8b679c7f560e5c27ac",
-          "bytes": 10325
+          "sha256": "24c36d8b0c48ed525678d6c653f98e90aae8f2b0ba14b6d4b3d30223c90eb8fd",
+          "bytes": 10819
         }
       }
     },
@@ -3177,8 +3111,8 @@
       "files": {
         "glsl": {
           "path": "noisemaker/shaders/source/synth/noise/glsl/noise.glsl",
-          "sha256": "607378cb929b309b826bca05580769c18e93000faa7afdc69d9b7d57dff6fb7e",
-          "bytes": 18200
+          "sha256": "2703bd48e6beac565f973b5bb2569c53bf5dacaa26febe19efed2198b500f12d",
+          "bytes": 21871
         }
       }
     },
@@ -3445,6 +3379,13 @@
           "bytes": 6508
         }
       }
+    }
+  },
+  "shared": {
+    "shared/hash.glsl": {
+      "path": "noisemaker/shaders/source/shared/hash.glsl",
+      "sha256": "ff344cac9fb57908e667a62217cdff5ec99dc0643641a5b1cf08877a7a2236a9",
+      "bytes": 1626
     }
   }
 }

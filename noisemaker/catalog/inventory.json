@@ -2,14 +2,14 @@
   "schema": 1,
   "authority": {
     "repository": "https://github.com/noisefactorllc/noisemaker",
-    "commit": "24250c8c69610017b1413ccb9dc29a627663a790"
+    "commit": "74aae7c5dd3a641a74131651a82104897d57e2dc"
   },
   "counts": {
-    "definitions": 210,
-    "sources": 317,
+    "definitions": 203,
+    "sources": 312,
     "shaderExtensions": {
       "frag": 8,
-      "glsl": 301,
+      "glsl": 296,
       "vert": 8
     },
     "computeTypePasses": 29,
@@ -19,13 +19,14 @@
     "volumeTexture": true
   },
   "unownedSources": [
-    "shaders/effects/filter/_shared/glsl/overlayBlend.glsl"
+    "shaders/effects/filter/_shared/glsl/overlayBlend.glsl",
+    "shaders/shared/hash.glsl"
   ],
   "effects": {
     "classicNoisedeck/bitEffects": {
       "definition": {
-        "path": "shaders/effects/classicNoisedeck/bitEffects/definition.js",
-        "sha256": "323240afffde5cf11f17a2727a7fc501125405b513733b6c605d0b8ce24472eb",
+        "path": "shaders/effects/classicNoisedeck/bitEffects/definition.json",
+        "sha256": "5853c502b71eca7061f2c75c1a740b4c733ab969260a7360a210e91527d0a540",
         "methods": []
       },
       "sources": [
@@ -48,114 +49,10 @@
         "mrt": false
       }
     },
-    "classicNoisedeck/caustic": {
-      "definition": {
-        "path": "shaders/effects/classicNoisedeck/caustic/definition.js",
-        "sha256": "043b2eb91bd22dd0e7026a47e56231976fd59db76d4d04c5e97903d043b1d039",
-        "methods": []
-      },
-      "sources": [
-        "shaders/effects/classicNoisedeck/caustic/glsl/caustic.glsl"
-      ],
-      "webgl2Conversions": [],
-      "features": {
-        "uniformBlock": false,
-        "halfPacking": false,
-        "vertexId": false,
-        "vertexTexelFetch": false,
-        "vertexPointSize": false,
-        "computePassType": false,
-        "computeConvention": false,
-        "nativeCompute": false,
-        "storageBuffer": false,
-        "volumeTexture": false,
-        "cubeSampler": false,
-        "integerSampler": false,
-        "mrt": false
-      }
-    },
-    "classicNoisedeck/cellNoise": {
-      "definition": {
-        "path": "shaders/effects/classicNoisedeck/cellNoise/definition.js",
-        "sha256": "d906a7d279a51c4b5143516f988d80138ca07a1a2dc230c506f52de728a1e0df",
-        "methods": []
-      },
-      "sources": [
-        "shaders/effects/classicNoisedeck/cellNoise/glsl/cellNoise.glsl"
-      ],
-      "webgl2Conversions": [],
-      "features": {
-        "uniformBlock": false,
-        "halfPacking": false,
-        "vertexId": false,
-        "vertexTexelFetch": false,
-        "vertexPointSize": false,
-        "computePassType": false,
-        "computeConvention": false,
-        "nativeCompute": false,
-        "storageBuffer": false,
-        "volumeTexture": false,
-        "cubeSampler": false,
-        "integerSampler": false,
-        "mrt": false
-      }
-    },
-    "classicNoisedeck/cellRefract": {
-      "definition": {
-        "path": "shaders/effects/classicNoisedeck/cellRefract/definition.js",
-        "sha256": "e5fd25d2684cf3e2580f5f64b20340b6c47bb2b33cd515cacac386e4b03c486c",
-        "methods": []
-      },
-      "sources": [
-        "shaders/effects/classicNoisedeck/cellRefract/glsl/cellRefract.glsl"
-      ],
-      "webgl2Conversions": [],
-      "features": {
-        "uniformBlock": false,
-        "halfPacking": false,
-        "vertexId": false,
-        "vertexTexelFetch": false,
-        "vertexPointSize": false,
-        "computePassType": false,
-        "computeConvention": false,
-        "nativeCompute": false,
-        "storageBuffer": false,
-        "volumeTexture": false,
-        "cubeSampler": false,
-        "integerSampler": false,
-        "mrt": false
-      }
-    },
-    "classicNoisedeck/coalesce": {
-      "definition": {
-        "path": "shaders/effects/classicNoisedeck/coalesce/definition.js",
-        "sha256": "e1424d43b375c002f8b8c29bf7ee4d206bcf5cefe1dbcb6a330a6de822331e4b",
-        "methods": []
-      },
-      "sources": [
-        "shaders/effects/classicNoisedeck/coalesce/glsl/coalesce.glsl"
-      ],
-      "webgl2Conversions": [],
-      "features": {
-        "uniformBlock": false,
-        "halfPacking": false,
-        "vertexId": false,
-        "vertexTexelFetch": false,
-        "vertexPointSize": false,
-        "computePassType": false,
-        "computeConvention": false,
-        "nativeCompute": false,
-        "storageBuffer": false,
-        "volumeTexture": false,
-        "cubeSampler": false,
-        "integerSampler": false,
-        "mrt": false
-      }
-    },
     "classicNoisedeck/colorLab": {
       "definition": {
-        "path": "shaders/effects/classicNoisedeck/colorLab/definition.js",
-        "sha256": "8ffcfc2bc1f3952b01632d7f11ce6799ac9659968cfe0c790d11f205ae13bd08",
+        "path": "shaders/effects/classicNoisedeck/colorLab/definition.json",
+        "sha256": "99ca3dc41099e976f33602574f5bd49850e64c95dc4edc7af35d4664aed7f262",
         "methods": []
       },
       "sources": [
@@ -178,36 +75,10 @@
         "mrt": false
       }
     },
-    "classicNoisedeck/composite": {
-      "definition": {
-        "path": "shaders/effects/classicNoisedeck/composite/definition.js",
-        "sha256": "e9af4084db388c9ce1993eb893e0e36bfc42ea428c25fc679172a030af5e28f5",
-        "methods": []
-      },
-      "sources": [
-        "shaders/effects/classicNoisedeck/composite/glsl/composite.glsl"
-      ],
-      "webgl2Conversions": [],
-      "features": {
-        "uniformBlock": false,
-        "halfPacking": false,
-        "vertexId": false,
-        "vertexTexelFetch": false,
-        "vertexPointSize": false,
-        "computePassType": false,
-        "computeConvention": false,
-        "nativeCompute": false,
-        "storageBuffer": false,
-        "volumeTexture": false,
-        "cubeSampler": false,
-        "integerSampler": false,
-        "mrt": false
-      }
-    },
     "classicNoisedeck/effects": {
       "definition": {
-        "path": "shaders/effects/classicNoisedeck/effects/definition.js",
-        "sha256": "3bde83c93fd1c6c1cea48fd7e7fff89206ac144f5be800df71788bd7aa24a942",
+        "path": "shaders/effects/classicNoisedeck/effects/definition.json",
+        "sha256": "091b5ebf799ca2a616d8b7263fbd6e0acb2cb10b9346625149b2e89083ab66a5",
         "methods": []
       },
       "sources": [
@@ -232,8 +103,8 @@
     },
     "classicNoisedeck/fractal": {
       "definition": {
-        "path": "shaders/effects/classicNoisedeck/fractal/definition.js",
-        "sha256": "2df62b44832f5f30083b6ba696c1a0da9c5ce23092ac04502795bd94a6bae8b0",
+        "path": "shaders/effects/classicNoisedeck/fractal/definition.json",
+        "sha256": "324e877a666cb1386f526bc3703c38644c7370ec45260ffeae22fc08b6a500a6",
         "methods": []
       },
       "sources": [
@@ -258,8 +129,8 @@
     },
     "classicNoisedeck/glitch": {
       "definition": {
-        "path": "shaders/effects/classicNoisedeck/glitch/definition.js",
-        "sha256": "7220282df29d342c559643e86f3ccda9354bfbe74b2850859b87710bf833b102",
+        "path": "shaders/effects/classicNoisedeck/glitch/definition.json",
+        "sha256": "df76af181d74a3afce63ab6247a2111c67c8bb9a245b9bd7a3bd862b0055a46b",
         "methods": []
       },
       "sources": [
@@ -282,36 +153,10 @@
         "mrt": false
       }
     },
-    "classicNoisedeck/kaleido": {
-      "definition": {
-        "path": "shaders/effects/classicNoisedeck/kaleido/definition.js",
-        "sha256": "c64ef8a4f7e2a647ac17180f68c6f0aa5d3ab063289253e99158fe7f80adad97",
-        "methods": []
-      },
-      "sources": [
-        "shaders/effects/classicNoisedeck/kaleido/glsl/kaleido.glsl"
-      ],
-      "webgl2Conversions": [],
-      "features": {
-        "uniformBlock": false,
-        "halfPacking": false,
-        "vertexId": false,
-        "vertexTexelFetch": false,
-        "vertexPointSize": false,
-        "computePassType": false,
-        "computeConvention": false,
-        "nativeCompute": false,
-        "storageBuffer": false,
-        "volumeTexture": false,
-        "cubeSampler": false,
-        "integerSampler": false,
-        "mrt": false
-      }
-    },
     "classicNoisedeck/lensDistortion": {
       "definition": {
-        "path": "shaders/effects/classicNoisedeck/lensDistortion/definition.js",
-        "sha256": "61146f19279eda4065b6a9be2bf5074d6825da30bcc19afe1621140b0ad9c68b",
+        "path": "shaders/effects/classicNoisedeck/lensDistortion/definition.json",
+        "sha256": "4a9e24d97f5016ea6636e21b3fb54cfe8934ce861ff652dfc0ac5bf5e0407e18",
         "methods": []
       },
       "sources": [
@@ -334,114 +179,10 @@
         "mrt": false
       }
     },
-    "classicNoisedeck/moodscape": {
-      "definition": {
-        "path": "shaders/effects/classicNoisedeck/moodscape/definition.js",
-        "sha256": "1959c18a7a5e37c4d49003c17baf568eab77028e2f22adacbedee2b01a460dc6",
-        "methods": []
-      },
-      "sources": [
-        "shaders/effects/classicNoisedeck/moodscape/glsl/moodscape.glsl"
-      ],
-      "webgl2Conversions": [],
-      "features": {
-        "uniformBlock": false,
-        "halfPacking": false,
-        "vertexId": false,
-        "vertexTexelFetch": false,
-        "vertexPointSize": false,
-        "computePassType": false,
-        "computeConvention": false,
-        "nativeCompute": false,
-        "storageBuffer": false,
-        "volumeTexture": false,
-        "cubeSampler": false,
-        "integerSampler": false,
-        "mrt": false
-      }
-    },
-    "classicNoisedeck/noise": {
-      "definition": {
-        "path": "shaders/effects/classicNoisedeck/noise/definition.js",
-        "sha256": "b83f448a761f4ee89f4c5d443b53db8274ea11755506c859ab058db3c1777a46",
-        "methods": []
-      },
-      "sources": [
-        "shaders/effects/classicNoisedeck/noise/glsl/noise.glsl"
-      ],
-      "webgl2Conversions": [],
-      "features": {
-        "uniformBlock": false,
-        "halfPacking": false,
-        "vertexId": false,
-        "vertexTexelFetch": false,
-        "vertexPointSize": false,
-        "computePassType": false,
-        "computeConvention": false,
-        "nativeCompute": false,
-        "storageBuffer": false,
-        "volumeTexture": false,
-        "cubeSampler": false,
-        "integerSampler": false,
-        "mrt": false
-      }
-    },
-    "classicNoisedeck/noise3d": {
-      "definition": {
-        "path": "shaders/effects/classicNoisedeck/noise3d/definition.js",
-        "sha256": "d5117a382f6e37be5cff19c22a936f37c321d1806f28cc1d685b93de64b9f73f",
-        "methods": []
-      },
-      "sources": [
-        "shaders/effects/classicNoisedeck/noise3d/glsl/noise3d.glsl"
-      ],
-      "webgl2Conversions": [],
-      "features": {
-        "uniformBlock": false,
-        "halfPacking": false,
-        "vertexId": false,
-        "vertexTexelFetch": false,
-        "vertexPointSize": false,
-        "computePassType": false,
-        "computeConvention": false,
-        "nativeCompute": false,
-        "storageBuffer": false,
-        "volumeTexture": false,
-        "cubeSampler": false,
-        "integerSampler": false,
-        "mrt": false
-      }
-    },
-    "classicNoisedeck/refract": {
-      "definition": {
-        "path": "shaders/effects/classicNoisedeck/refract/definition.js",
-        "sha256": "197e2ba660ed85ee537058b7e6308ec389dfe7b0aca27d123756b676d08ef06c",
-        "methods": []
-      },
-      "sources": [
-        "shaders/effects/classicNoisedeck/refract/glsl/refract.glsl"
-      ],
-      "webgl2Conversions": [],
-      "features": {
-        "uniformBlock": false,
-        "halfPacking": false,
-        "vertexId": false,
-        "vertexTexelFetch": false,
-        "vertexPointSize": false,
-        "computePassType": false,
-        "computeConvention": false,
-        "nativeCompute": false,
-        "storageBuffer": false,
-        "volumeTexture": false,
-        "cubeSampler": false,
-        "integerSampler": false,
-        "mrt": false
-      }
-    },
     "classicNoisedeck/shapeMixer": {
       "definition": {
-        "path": "shaders/effects/classicNoisedeck/shapeMixer/definition.js",
-        "sha256": "64dd14ed36657131e78a1dc7224a5358f39f8005712c76f3f041ea20e15c8e0b",
+        "path": "shaders/effects/classicNoisedeck/shapeMixer/definition.json",
+        "sha256": "4f85bbcb382df6275d4a15576742c854575bee1b75ce829cfc082a355b1993cf",
         "methods": []
       },
       "sources": [
@@ -464,36 +205,10 @@
         "mrt": false
       }
     },
-    "classicNoisedeck/shapes": {
-      "definition": {
-        "path": "shaders/effects/classicNoisedeck/shapes/definition.js",
-        "sha256": "c470149fa594f0a609bcc6eb9be0fabfc74f1718f0e15dc892fbff257782609d",
-        "methods": []
-      },
-      "sources": [
-        "shaders/effects/classicNoisedeck/shapes/glsl/shapes.glsl"
-      ],
-      "webgl2Conversions": [],
-      "features": {
-        "uniformBlock": false,
-        "halfPacking": false,
-        "vertexId": false,
-        "vertexTexelFetch": false,
-        "vertexPointSize": false,
-        "computePassType": false,
-        "computeConvention": false,
-        "nativeCompute": false,
-        "storageBuffer": false,
-        "volumeTexture": false,
-        "cubeSampler": false,
-        "integerSampler": false,
-        "mrt": false
-      }
-    },
     "classicNoisedeck/shapes3d": {
       "definition": {
-        "path": "shaders/effects/classicNoisedeck/shapes3d/definition.js",
-        "sha256": "d737371045c617e93cded3736b0ca4fb5f4661d2f2b60c78df0ffe8c503091ed",
+        "path": "shaders/effects/classicNoisedeck/shapes3d/definition.json",
+        "sha256": "49bf87214c5308d1fc43de4a27c16b2fa0133aa9444c3994b639eae1213e3f34",
         "methods": []
       },
       "sources": [
@@ -516,36 +231,10 @@
         "mrt": false
       }
     },
-    "classicNoisedeck/splat": {
-      "definition": {
-        "path": "shaders/effects/classicNoisedeck/splat/definition.js",
-        "sha256": "5b25fac896ba9d21b3ec15ff18a7a5deaf840dff4a71cb45e72d2c6d90b2cbdc",
-        "methods": []
-      },
-      "sources": [
-        "shaders/effects/classicNoisedeck/splat/glsl/splat.glsl"
-      ],
-      "webgl2Conversions": [],
-      "features": {
-        "uniformBlock": false,
-        "halfPacking": false,
-        "vertexId": false,
-        "vertexTexelFetch": false,
-        "vertexPointSize": false,
-        "computePassType": false,
-        "computeConvention": false,
-        "nativeCompute": false,
-        "storageBuffer": false,
-        "volumeTexture": false,
-        "cubeSampler": false,
-        "integerSampler": false,
-        "mrt": false
-      }
-    },
     "filter/adjust": {
       "definition": {
-        "path": "shaders/effects/filter/adjust/definition.js",
-        "sha256": "acf0ffc15da91748a1358776110e2f8082763448e237a4965176a610f999e869",
+        "path": "shaders/effects/filter/adjust/definition.json",
+        "sha256": "896f70b68fe27e21ac9f0f68602f5099167af577b476a167a82e2fd6eb26718c",
         "methods": []
       },
       "sources": [
@@ -570,8 +259,8 @@
     },
     "filter/bloom": {
       "definition": {
-        "path": "shaders/effects/filter/bloom/definition.js",
-        "sha256": "07085955a72e4abef9a87148897c09f244b3a6092d9bac6d8a8445441a668b96",
+        "path": "shaders/effects/filter/bloom/definition.json",
+        "sha256": "fc2b72254c38322963bf76bda4a3a56c7919e99c641584218daf2d1e42c27e2d",
         "methods": []
       },
       "sources": [
@@ -598,8 +287,8 @@
     },
     "filter/blur": {
       "definition": {
-        "path": "shaders/effects/filter/blur/definition.js",
-        "sha256": "2301d3b0a91aff50074155f23ac35ded71d0ca3d94e0edc693ac6948cdeb17dc",
+        "path": "shaders/effects/filter/blur/definition.json",
+        "sha256": "84c3f5796bd28fd16ab22199baa0015dc8f66d5aba32e1bbcfce6dcf6e0c1f65",
         "methods": []
       },
       "sources": [
@@ -625,8 +314,8 @@
     },
     "filter/bulge": {
       "definition": {
-        "path": "shaders/effects/filter/bulge/definition.js",
-        "sha256": "d6b39d3f1a71184a60565579696e97d5bb18bb510d8f39a9932fc54647b330c7",
+        "path": "shaders/effects/filter/bulge/definition.json",
+        "sha256": "be9f814e8a98e1506b4a6f5f898d631bf2d152d0aed1c38a5d258f8f18f73e6b",
         "methods": []
       },
       "sources": [
@@ -651,8 +340,8 @@
     },
     "filter/celShading": {
       "definition": {
-        "path": "shaders/effects/filter/celShading/definition.js",
-        "sha256": "ebc95e9908ce1399915bfbe055a503bd6692b5251a1b4c58e086bcf74adb7a7d",
+        "path": "shaders/effects/filter/celShading/definition.json",
+        "sha256": "0f1fc759ba960e76039e7f3eaa2540ce6d7fb64ed1d5bb4562a912850472b0b3",
         "methods": []
       },
       "sources": [
@@ -677,10 +366,36 @@
         "mrt": false
       }
     },
+    "filter/cellRefract": {
+      "definition": {
+        "path": "shaders/effects/filter/cellRefract/definition.json",
+        "sha256": "518f0e43fff7f94095d77ec5f304e347e9d1e9fa0b97a2102bd751f86be6c0f6",
+        "methods": []
+      },
+      "sources": [
+        "shaders/effects/filter/cellRefract/glsl/cellRefract.glsl"
+      ],
+      "webgl2Conversions": [],
+      "features": {
+        "uniformBlock": false,
+        "halfPacking": false,
+        "vertexId": false,
+        "vertexTexelFetch": false,
+        "vertexPointSize": false,
+        "computePassType": false,
+        "computeConvention": false,
+        "nativeCompute": false,
+        "storageBuffer": false,
+        "volumeTexture": false,
+        "cubeSampler": false,
+        "integerSampler": false,
+        "mrt": false
+      }
+    },
     "filter/channel": {
       "definition": {
-        "path": "shaders/effects/filter/channel/definition.js",
-        "sha256": "e5fcdbab9cd9eb4977ca2d3341449eabe71c3234c15c421d2acf7643b902ddfd",
+        "path": "shaders/effects/filter/channel/definition.json",
+        "sha256": "ac25a6cd04b199ddd4ea2634f78677fb7a7d5227de4b10e18d963f033f7b60b4",
         "methods": []
       },
       "sources": [
@@ -705,8 +420,8 @@
     },
     "filter/chroma": {
       "definition": {
-        "path": "shaders/effects/filter/chroma/definition.js",
-        "sha256": "b8480701a0a162198867d49e9a13e311302553f6211f461e0401ffc4a8cd36e2",
+        "path": "shaders/effects/filter/chroma/definition.json",
+        "sha256": "ae63629756f0ec95092ee712f34a8c85eb4ae48bf34054cf4fd669f54a15d2f3",
         "methods": []
       },
       "sources": [
@@ -731,8 +446,8 @@
     },
     "filter/chromaticAberration": {
       "definition": {
-        "path": "shaders/effects/filter/chromaticAberration/definition.js",
-        "sha256": "1163971d9894373912aacd4f3d5a543eace59b42f4834ce185751b589581111a",
+        "path": "shaders/effects/filter/chromaticAberration/definition.json",
+        "sha256": "580bcf9e331ef098c600af904a95c719f61ab1a27cc23447c42ed04a3e9cf5c6",
         "methods": []
       },
       "sources": [
@@ -757,8 +472,8 @@
     },
     "filter/chrome": {
       "definition": {
-        "path": "shaders/effects/filter/chrome/definition.js",
-        "sha256": "4b440e04b35d0e365bda13eab0a03b998212642c4bd6eb4ea515b21459326c42",
+        "path": "shaders/effects/filter/chrome/definition.json",
+        "sha256": "ae033ffa48394df929ec162ab99d6f29a2228114343ab476b66fc79adb7f0817",
         "methods": []
       },
       "sources": [
@@ -785,8 +500,8 @@
     },
     "filter/clouds": {
       "definition": {
-        "path": "shaders/effects/filter/clouds/definition.js",
-        "sha256": "9e94cd465cd06860776f4b4243c50192f30e1240930dc591bd380e8ced4073c7",
+        "path": "shaders/effects/filter/clouds/definition.json",
+        "sha256": "5b0a1fa9fd51ca1873e76f7b575b2cfc0ca434810ede4a735c17fef8e75ad523",
         "methods": []
       },
       "sources": [
@@ -811,8 +526,8 @@
     },
     "filter/colorReplace": {
       "definition": {
-        "path": "shaders/effects/filter/colorReplace/definition.js",
-        "sha256": "7b2b29732556a85b593ff17f0f6c51625d72cedca94d320e8e2d0f51c0a860ad",
+        "path": "shaders/effects/filter/colorReplace/definition.json",
+        "sha256": "51393ca7a82886f7766a52599690706ab0a4699ac83bcfa0397f04b723f747bb",
         "methods": []
       },
       "sources": [
@@ -837,8 +552,8 @@
     },
     "filter/convolutionFeedback": {
       "definition": {
-        "path": "shaders/effects/filter/convolutionFeedback/definition.js",
-        "sha256": "81f3a25024f320465652caeffc0ae40a7ea692337ce0bbb7db7113a2917976e2",
+        "path": "shaders/effects/filter/convolutionFeedback/definition.json",
+        "sha256": "1d11a00364112e0733a6ad6d37f7e2e53a627a370661fd59e6fb9746ae3082f7",
         "methods": []
       },
       "sources": [
@@ -865,8 +580,8 @@
     },
     "filter/corrupt": {
       "definition": {
-        "path": "shaders/effects/filter/corrupt/definition.js",
-        "sha256": "6c8ff883f4bf6224f8e80da0db1d1db4930fea1b1609590a0faf4d553abe5617",
+        "path": "shaders/effects/filter/corrupt/definition.json",
+        "sha256": "c0fec2628b28e820d39a691ad0206ffdef64b9cdc7c0381c64dd591148ac8596",
         "methods": []
       },
       "sources": [
@@ -891,8 +606,8 @@
     },
     "filter/craquelure": {
       "definition": {
-        "path": "shaders/effects/filter/craquelure/definition.js",
-        "sha256": "99ff3fe26baafad6b0fc1513a9242c044a8622c52788e0ece5be904fdd567abd",
+        "path": "shaders/effects/filter/craquelure/definition.json",
+        "sha256": "5de3707c777abb965d35173006f1b8d0303dd271ffbc3a759d9a0abdec6dd7e6",
         "methods": []
       },
       "sources": [
@@ -917,8 +632,8 @@
     },
     "filter/crt": {
       "definition": {
-        "path": "shaders/effects/filter/crt/definition.js",
-        "sha256": "9b50bdc21202e36b805108d18dc95a06e323f070409a722d66e73d71cea2021c",
+        "path": "shaders/effects/filter/crt/definition.json",
+        "sha256": "cbc2553107e5deb539ce76e7be020d28dae01feea032afc8f1cdd2e0ac27df60",
         "methods": []
       },
       "sources": [
@@ -943,8 +658,8 @@
     },
     "filter/degauss": {
       "definition": {
-        "path": "shaders/effects/filter/degauss/definition.js",
-        "sha256": "40a57a230ad498ade013482d64c6e3ad0eff73524ed50fca32ee13b6f389b2ab",
+        "path": "shaders/effects/filter/degauss/definition.json",
+        "sha256": "aedb34c82b6a81147847c76522d6d55b8ef09338c826ef66f87904853223987c",
         "methods": []
       },
       "sources": [
@@ -969,8 +684,8 @@
     },
     "filter/deriv": {
       "definition": {
-        "path": "shaders/effects/filter/deriv/definition.js",
-        "sha256": "34bb17f9cc968e4a38e1dbe211d24ddf22a131800a526521da84144c23748030",
+        "path": "shaders/effects/filter/deriv/definition.json",
+        "sha256": "43f2222ab3edbb7bf8b2aeafa32e1f93e8f18d4cee3a6773de31cc705fd8694f",
         "methods": []
       },
       "sources": [
@@ -995,8 +710,8 @@
     },
     "filter/directionalBlur": {
       "definition": {
-        "path": "shaders/effects/filter/directionalBlur/definition.js",
-        "sha256": "c72329446efce7565467f643ee32999aaefe0655e4b128ad64350a0161ad261e",
+        "path": "shaders/effects/filter/directionalBlur/definition.json",
+        "sha256": "c5fcce63cf2475a6ecb3b071546e21824a8649f9fddb49447bda78c4ea3735d8",
         "methods": []
       },
       "sources": [
@@ -1021,8 +736,8 @@
     },
     "filter/dither": {
       "definition": {
-        "path": "shaders/effects/filter/dither/definition.js",
-        "sha256": "17d4fd18302f7e37bd68e2255459c74d39d54d05218ec1a0b591712b98dd12b5",
+        "path": "shaders/effects/filter/dither/definition.json",
+        "sha256": "3d21950732a556dd7f75cc8213cebe6b764041cad313e8dd8dae6bf61390c533",
         "methods": []
       },
       "sources": [
@@ -1047,8 +762,8 @@
     },
     "filter/edge": {
       "definition": {
-        "path": "shaders/effects/filter/edge/definition.js",
-        "sha256": "7905ffe5987c01fd1828badc4a35f2da095893b1bce8b0dece725128598905be",
+        "path": "shaders/effects/filter/edge/definition.json",
+        "sha256": "3c3196c6256b368451bcee596ef8bdfc3f39455e9f83d2b56d3c2c3105fa5951",
         "methods": []
       },
       "sources": [
@@ -1073,8 +788,8 @@
     },
     "filter/emboss": {
       "definition": {
-        "path": "shaders/effects/filter/emboss/definition.js",
-        "sha256": "1be74860da3754c11fc8fbde92e8d98778cda4fd04250b4809aa3da6b1439186",
+        "path": "shaders/effects/filter/emboss/definition.json",
+        "sha256": "eba7e0b7128ab338212b48fbfa534f30cb07f99fc08dd1387d98de1418155169",
         "methods": []
       },
       "sources": [
@@ -1099,8 +814,8 @@
     },
     "filter/extrude": {
       "definition": {
-        "path": "shaders/effects/filter/extrude/definition.js",
-        "sha256": "2a3ead17127e6155101e03497625399d9fde5455bd2e9785823ce92a648eb4ca",
+        "path": "shaders/effects/filter/extrude/definition.json",
+        "sha256": "cc96dc34164a4eb3c993d7fb37611d97c0c16446776cd21609c2dc1fb10a58bc",
         "methods": []
       },
       "sources": [
@@ -1125,8 +840,8 @@
     },
     "filter/feedback": {
       "definition": {
-        "path": "shaders/effects/filter/feedback/definition.js",
-        "sha256": "10c33c335729ce1f9202c1c62c20db93452e0b1639ecf415ac87b1b162a9f1e7",
+        "path": "shaders/effects/filter/feedback/definition.json",
+        "sha256": "6e8e35f0a9ec854ffba16fa7ef98df90c3a2057bed5e8db3696b8edb9e01be7b",
         "methods": []
       },
       "sources": [
@@ -1152,14 +867,12 @@
     },
     "filter/fibers": {
       "definition": {
-        "path": "shaders/effects/filter/fibers/definition.js",
-        "sha256": "bc38949082a5ae4ac68005b751afaa8ceb315e3a6edf8f8a92100b56baed2f6d",
-        "methods": [
-          "asyncInit"
-        ]
+        "path": "shaders/effects/filter/fibers/definition.json",
+        "sha256": "a55b833551a74e32b336e7f48bca10a7a04e81ab60385879650faf2ca4d91065",
+        "methods": []
       },
       "sources": [
-        "shaders/effects/filter/fibers/glsl/fibersBlend.glsl"
+        "shaders/effects/filter/fibers/glsl/fibers.glsl"
       ],
       "webgl2Conversions": [],
       "features": {
@@ -1180,8 +893,8 @@
     },
     "filter/flipMirror": {
       "definition": {
-        "path": "shaders/effects/filter/flipMirror/definition.js",
-        "sha256": "5f82fb812b7a4a6b9e58ae6cd3b59506cbf1096d6419b67c437f4a1c4cf6f2f4",
+        "path": "shaders/effects/filter/flipMirror/definition.json",
+        "sha256": "46955237ad60004d600e8053c279f1d3151f614b74e8dd2bed07a4d42d906513",
         "methods": []
       },
       "sources": [
@@ -1206,8 +919,8 @@
     },
     "filter/fxaa": {
       "definition": {
-        "path": "shaders/effects/filter/fxaa/definition.js",
-        "sha256": "66f6810dead4214662bfbbe6f3a81aa7492aa95bf17d712380aa6e31d84cb258",
+        "path": "shaders/effects/filter/fxaa/definition.json",
+        "sha256": "d5358a8c352e28d6798bab3865af34fc6133dc77e1d18a0d3a6ad3be6c591a3a",
         "methods": []
       },
       "sources": [
@@ -1232,8 +945,8 @@
     },
     "filter/glowingEdge": {
       "definition": {
-        "path": "shaders/effects/filter/glowingEdge/definition.js",
-        "sha256": "76410feb7bf3cb19a39201594f5624656dd88264b06a848d77bb2f1df49532b1",
+        "path": "shaders/effects/filter/glowingEdge/definition.json",
+        "sha256": "59df78d5a85fcc0cf2e52fa3aea225535fde8dd8060ccd5e0d165baa51087b07",
         "methods": []
       },
       "sources": [
@@ -1258,8 +971,8 @@
     },
     "filter/glyphMap": {
       "definition": {
-        "path": "shaders/effects/filter/glyphMap/definition.js",
-        "sha256": "e29c3f224e8f7683a03c4bfe7219ad6eb715a50ca743fcc8c3775bc410dcfb97",
+        "path": "shaders/effects/filter/glyphMap/definition.json",
+        "sha256": "2813e3c99a142e132bc20a9f5e034a531a2f3ca47b7dbe77f8840b014ec6dbf8",
         "methods": []
       },
       "sources": [
@@ -1284,8 +997,8 @@
     },
     "filter/grade": {
       "definition": {
-        "path": "shaders/effects/filter/grade/definition.js",
-        "sha256": "ef39c1725776b1b9d6be60c04dd406ca61d8b0799d9052ec76c8452dd64b6325",
+        "path": "shaders/effects/filter/grade/definition.json",
+        "sha256": "2388931fc4d498a4a413aff8d2b807767ad407d1111fdfe9ce69faa59b1e38c0",
         "methods": []
       },
       "sources": [
@@ -1315,8 +1028,8 @@
     },
     "filter/grain": {
       "definition": {
-        "path": "shaders/effects/filter/grain/definition.js",
-        "sha256": "c3fa2c791228a9349b1722a6b71b96dbc4909e8f4eb7482db6d603b058e774b1",
+        "path": "shaders/effects/filter/grain/definition.json",
+        "sha256": "b567f33f7feb1a52a652d50491ce1ad23173568d0c16771321c35ea789b148a9",
         "methods": []
       },
       "sources": [
@@ -1341,8 +1054,8 @@
     },
     "filter/grime": {
       "definition": {
-        "path": "shaders/effects/filter/grime/definition.js",
-        "sha256": "c79a49489c6df4b9b93cb15c3f8d7910975a9c01875918a97eb9a621e4a43a51",
+        "path": "shaders/effects/filter/grime/definition.json",
+        "sha256": "51bc93c11dffb4ca23a4ea737269c50bfe9a413a512a7aba7ea2a2d7a3bcad88",
         "methods": []
       },
       "sources": [
@@ -1367,8 +1080,8 @@
     },
     "filter/halftone": {
       "definition": {
-        "path": "shaders/effects/filter/halftone/definition.js",
-        "sha256": "1bee2cda7c64d7ac4537fee4e695ded431617378f20abaf6ad4ce362e3f445f2",
+        "path": "shaders/effects/filter/halftone/definition.json",
+        "sha256": "559806565158db8ac61c5aa8cde028ff389f1f573a5c88623c34c3daea3002dd",
         "methods": []
       },
       "sources": [
@@ -1393,8 +1106,8 @@
     },
     "filter/hatch": {
       "definition": {
-        "path": "shaders/effects/filter/hatch/definition.js",
-        "sha256": "b187a2ad56f5396d64a71e63b190b05f3abaf642a04b90ca5833df6d09623520",
+        "path": "shaders/effects/filter/hatch/definition.json",
+        "sha256": "1fe42a8ea10d0273b178a68523eb81d1284b1a8fa40305a32140b8b849486d69",
         "methods": []
       },
       "sources": [
@@ -1419,8 +1132,8 @@
     },
     "filter/highPass": {
       "definition": {
-        "path": "shaders/effects/filter/highPass/definition.js",
-        "sha256": "11fc08402f90fbbb14e811ea17245efdbe8eecc4f7e854fe55dc2e571868f47d",
+        "path": "shaders/effects/filter/highPass/definition.json",
+        "sha256": "c3c84552533e5f2f7b62ed2712fdab03413d89c40a1fc3490c364f8f070c97ae",
         "methods": []
       },
       "sources": [
@@ -1447,8 +1160,8 @@
     },
     "filter/historicPalette": {
       "definition": {
-        "path": "shaders/effects/filter/historicPalette/definition.js",
-        "sha256": "a6c0c749486c7464272c5f907e775243c49c44955c87b32f54e1171cf5bf5b74",
+        "path": "shaders/effects/filter/historicPalette/definition.json",
+        "sha256": "61b71df7dbe2c278d28176eca266005ef6a0cc1bda0015a22e65cac1f84fd2ea",
         "methods": []
       },
       "sources": [
@@ -1473,8 +1186,8 @@
     },
     "filter/invert": {
       "definition": {
-        "path": "shaders/effects/filter/invert/definition.js",
-        "sha256": "2cde8287608632cb52c1c2e2f520439a5f007d604303ecd82806ff4475f9096d",
+        "path": "shaders/effects/filter/invert/definition.json",
+        "sha256": "6782db85a02ce79d336977ee248190aae1754e6f0f5754887ef5dc6e03263273",
         "methods": []
       },
       "sources": [
@@ -1497,10 +1210,36 @@
         "mrt": false
       }
     },
+    "filter/kaleido": {
+      "definition": {
+        "path": "shaders/effects/filter/kaleido/definition.json",
+        "sha256": "f2add499b95ca77f88f21c2d538ad9bfeabec93dc2c85a2d875497057b39ac60",
+        "methods": []
+      },
+      "sources": [
+        "shaders/effects/filter/kaleido/glsl/kaleido.glsl"
+      ],
+      "webgl2Conversions": [],
+      "features": {
+        "uniformBlock": false,
+        "halfPacking": false,
+        "vertexId": false,
+        "vertexTexelFetch": false,
+        "vertexPointSize": false,
+        "computePassType": false,
+        "computeConvention": false,
+        "nativeCompute": false,
+        "storageBuffer": false,
+        "volumeTexture": false,
+        "cubeSampler": false,
+        "integerSampler": false,
+        "mrt": false
+      }
+    },
     "filter/lens": {
       "definition": {
-        "path": "shaders/effects/filter/lens/definition.js",
-        "sha256": "f7dbe4b3a35ed1883efd28a66620aa9d11cb1769dab94b2a5e8f0ce1e53e69e3",
+        "path": "shaders/effects/filter/lens/definition.json",
+        "sha256": "d051e7fc6fc7e4713ce96ae9b34de56162950d4ce98f79eb90576b62e71b7e1b",
         "methods": []
       },
       "sources": [
@@ -1525,8 +1264,8 @@
     },
     "filter/lensFlare": {
       "definition": {
-        "path": "shaders/effects/filter/lensFlare/definition.js",
-        "sha256": "df7f685b8832a4f0a4b9a35b6486bb7bf5735b8e1d089223dc9ed77d819627b1",
+        "path": "shaders/effects/filter/lensFlare/definition.json",
+        "sha256": "47a4df5a9d09ba59684f1405b539e7ac0138dda94de0807510bdf7c8443e56d5",
         "methods": []
       },
       "sources": [
@@ -1551,8 +1290,8 @@
     },
     "filter/lensWarp": {
       "definition": {
-        "path": "shaders/effects/filter/lensWarp/definition.js",
-        "sha256": "d67af887646dec5058f16a99aa9a52bab9a0ec12ef8b99fa239fbb57c63b248f",
+        "path": "shaders/effects/filter/lensWarp/definition.json",
+        "sha256": "f3e7f83905a65ed59562ce46be09009edd78c91b10cf360aead1d4f9830d0541",
         "methods": []
       },
       "sources": [
@@ -1577,8 +1316,8 @@
     },
     "filter/lightLeak": {
       "definition": {
-        "path": "shaders/effects/filter/lightLeak/definition.js",
-        "sha256": "29a71ca5ffd48a45ccedcc8431f0e35467c7a8c13e458cdfa3bfc5b13bc4c5ff",
+        "path": "shaders/effects/filter/lightLeak/definition.json",
+        "sha256": "fe94d11d7772c9d6e21af7e0121b120f572048597cf66c203aeff246888df53b",
         "methods": []
       },
       "sources": [
@@ -1603,8 +1342,8 @@
     },
     "filter/lighting": {
       "definition": {
-        "path": "shaders/effects/filter/lighting/definition.js",
-        "sha256": "1683dfae818a4c126b01403d6bab4d02e0a4041e537392b5ea5e92b10fd44105",
+        "path": "shaders/effects/filter/lighting/definition.json",
+        "sha256": "3c3509bac7cac74b5293cfb5e0a1e7caf3b12b22be45ef5d36d0715a7736ea8a",
         "methods": []
       },
       "sources": [
@@ -1629,8 +1368,8 @@
     },
     "filter/lowPoly": {
       "definition": {
-        "path": "shaders/effects/filter/lowPoly/definition.js",
-        "sha256": "33749fad0c84147403850e755cfca552f57bb5866424e60159b8162606574ce7",
+        "path": "shaders/effects/filter/lowPoly/definition.json",
+        "sha256": "9e11fe58f422bcffb7b34fb70ef39e8b0558d346369937619f49129e9174e420",
         "methods": []
       },
       "sources": [
@@ -1655,8 +1394,8 @@
     },
     "filter/median": {
       "definition": {
-        "path": "shaders/effects/filter/median/definition.js",
-        "sha256": "7c3c0918a08c3d23b4f27bc24c40b6e5687b3b559cc204925b91eb899f3ed923",
+        "path": "shaders/effects/filter/median/definition.json",
+        "sha256": "71e9e04f72dfb0af1baf7a4a37f2eabbfe4458421099babd77acd18df45cc93a",
         "methods": []
       },
       "sources": [
@@ -1681,8 +1420,8 @@
     },
     "filter/morphology": {
       "definition": {
-        "path": "shaders/effects/filter/morphology/definition.js",
-        "sha256": "e49a95b3fb588055527e5176f9a6fd7e9ab1ad3ada48588cd913f1d290c172d5",
+        "path": "shaders/effects/filter/morphology/definition.json",
+        "sha256": "5e1214c9f29148da9e6a30efd7a63584abbde0bd5a2a3f70ecd1dac6517be6c7",
         "methods": []
       },
       "sources": [
@@ -1708,8 +1447,8 @@
     },
     "filter/mosaicTiles": {
       "definition": {
-        "path": "shaders/effects/filter/mosaicTiles/definition.js",
-        "sha256": "1cb0ca0a4a46bfb1959f05121da0691cfa111157eafaf2de3fb4df408b77cba7",
+        "path": "shaders/effects/filter/mosaicTiles/definition.json",
+        "sha256": "d1f8e9e874d4939a8983337d7db76da5c11bf7e17ae821500513ca136668d25c",
         "methods": []
       },
       "sources": [
@@ -1734,8 +1473,8 @@
     },
     "filter/motionBlur": {
       "definition": {
-        "path": "shaders/effects/filter/motionBlur/definition.js",
-        "sha256": "475df920263e5f58aa9801accf55c6746a07dddbecc44cc1bf212ec116abede9",
+        "path": "shaders/effects/filter/motionBlur/definition.json",
+        "sha256": "f7d941ccde55524baa75ce7657d75449a51ce2876db9b18af62e8a84dcc346c1",
         "methods": []
       },
       "sources": [
@@ -1761,8 +1500,8 @@
     },
     "filter/normalMap": {
       "definition": {
-        "path": "shaders/effects/filter/normalMap/definition.js",
-        "sha256": "8ae8231fb750a5a25b87c9f8eeb49853504c011b59eb37e5503cb981b15100ac",
+        "path": "shaders/effects/filter/normalMap/definition.json",
+        "sha256": "597622368b5641528eef51be029a97d095d56e2967fb1db1cd8c6ff5a73d49cb",
         "methods": []
       },
       "sources": [
@@ -1787,8 +1526,8 @@
     },
     "filter/normalize": {
       "definition": {
-        "path": "shaders/effects/filter/normalize/definition.js",
-        "sha256": "69cf9ffcdda250b6eba90529e5d89eb4d513256e34aba0b33f27354ea52d5157",
+        "path": "shaders/effects/filter/normalize/definition.json",
+        "sha256": "7ab6ae365fde812eb15dc486f8e446c5e7b933531ac8ace78f5b4edbb5f7580b",
         "methods": []
       },
       "sources": [
@@ -1816,8 +1555,8 @@
     },
     "filter/octaveWarp": {
       "definition": {
-        "path": "shaders/effects/filter/octaveWarp/definition.js",
-        "sha256": "6bfc7c63d0136b1d1e72788ac3b8c01de9c0fc1eb8d90a24e94b6359ac8b02ad",
+        "path": "shaders/effects/filter/octaveWarp/definition.json",
+        "sha256": "283ab1fb2dd2648a325d86b362a71c508cc9ba218b5d2d0b640a48e62d8bfde2",
         "methods": []
       },
       "sources": [
@@ -1842,8 +1581,8 @@
     },
     "filter/oilPaint": {
       "definition": {
-        "path": "shaders/effects/filter/oilPaint/definition.js",
-        "sha256": "653aa5282dfc1e39d40eef7acf8c727cfb9f5d9bb745dcffff3667825f1ff34e",
+        "path": "shaders/effects/filter/oilPaint/definition.json",
+        "sha256": "5d190be7d42212baae28f3ac33a283f925b9fbe79a5407e26ea521d196e2e32e",
         "methods": []
       },
       "sources": [
@@ -1869,8 +1608,8 @@
     },
     "filter/osd": {
       "definition": {
-        "path": "shaders/effects/filter/osd/definition.js",
-        "sha256": "c50f2fbd9ecdd27486118772ed6fa4b2ad30e17b371d5f33279c57a6e0f99fe7",
+        "path": "shaders/effects/filter/osd/definition.json",
+        "sha256": "1bd46c1d96bde575d136e70442789cfa7d9314453411a6226a2c87ca09dab5ad",
         "methods": []
       },
       "sources": [
@@ -1895,8 +1634,8 @@
     },
     "filter/outline": {
       "definition": {
-        "path": "shaders/effects/filter/outline/definition.js",
-        "sha256": "62d5720c08345bc5d64668e5c7adeec9f20709d82d31019fa73bb536b78bfea6",
+        "path": "shaders/effects/filter/outline/definition.json",
+        "sha256": "2fb9b576c0b2868bd60411cccd965aa3096ec526b8c343a4b0600d12977a9bdc",
         "methods": []
       },
       "sources": [
@@ -1923,8 +1662,8 @@
     },
     "filter/palette": {
       "definition": {
-        "path": "shaders/effects/filter/palette/definition.js",
-        "sha256": "05e38f3b9088ec83ae37dc09fcf17c8e345b1de011ec8aa6595e452e41ef25cb",
+        "path": "shaders/effects/filter/palette/definition.json",
+        "sha256": "7864edc68577a9f82a6aa35ba50e73a6d3ac4d9a2db4d82fe3048a2ffd2b0875",
         "methods": []
       },
       "sources": [
@@ -1949,8 +1688,8 @@
     },
     "filter/parallax": {
       "definition": {
-        "path": "shaders/effects/filter/parallax/definition.js",
-        "sha256": "1d35047d9df287b41454ed79e4b1847c134239e2289e0da72b017d25f33859f1",
+        "path": "shaders/effects/filter/parallax/definition.json",
+        "sha256": "d7414c629c71a2a682d34403fbae9d6abd3322df78a6199e87880300f17f6ad0",
         "methods": []
       },
       "sources": [
@@ -1975,8 +1714,8 @@
     },
     "filter/patchwork": {
       "definition": {
-        "path": "shaders/effects/filter/patchwork/definition.js",
-        "sha256": "a941cbbe3b2d30c1ca8ade6cdc0a32844d4d01bfb6f514d9cf9cd22f19695eb1",
+        "path": "shaders/effects/filter/patchwork/definition.json",
+        "sha256": "5dc793a4ff49c81f125c62510ed815cb0fc4f445c0371c8fb31c369e926ee5ca",
         "methods": []
       },
       "sources": [
@@ -2001,8 +1740,8 @@
     },
     "filter/photocopy": {
       "definition": {
-        "path": "shaders/effects/filter/photocopy/definition.js",
-        "sha256": "c038ce70bb26b7ab4b1649e0e7c1daf5729f65c8d325ff5d27073d69b57b58fc",
+        "path": "shaders/effects/filter/photocopy/definition.json",
+        "sha256": "4297f7d2544e4bdf4c098546b67aff8755c25de61f1fb2d1e25f2f384d6c51bc",
         "methods": []
       },
       "sources": [
@@ -2029,8 +1768,8 @@
     },
     "filter/pinch": {
       "definition": {
-        "path": "shaders/effects/filter/pinch/definition.js",
-        "sha256": "9982399b3b5a49ad587b7aee8ac6a327ba78c2c0e18f50601cfd8e7a67209597",
+        "path": "shaders/effects/filter/pinch/definition.json",
+        "sha256": "47ee84b1b84b6ab30665d40f186ab52567dad5e3d8688ccd58376bdca05db3e4",
         "methods": []
       },
       "sources": [
@@ -2055,8 +1794,8 @@
     },
     "filter/pixelSort": {
       "definition": {
-        "path": "shaders/effects/filter/pixelSort/definition.js",
-        "sha256": "a55e1643108f42705e5549564385a1adb118c46b405e8f317820cb70391a793f",
+        "path": "shaders/effects/filter/pixelSort/definition.json",
+        "sha256": "888fd82bde02621e9c141f616ad04bbc134e9127f94ff45cd235e0ebd0206a20",
         "methods": []
       },
       "sources": [
@@ -2086,8 +1825,8 @@
     },
     "filter/pixels": {
       "definition": {
-        "path": "shaders/effects/filter/pixels/definition.js",
-        "sha256": "7ee6bc4db36f48d19fe273af19eb1109b2b97447271309ca72453b9cffc5ac6c",
+        "path": "shaders/effects/filter/pixels/definition.json",
+        "sha256": "12bae78ffe574bed1f7b9defb1d76692475076a04d36f48e7101004ff3db6b20",
         "methods": []
       },
       "sources": [
@@ -2112,8 +1851,8 @@
     },
     "filter/plasticWrap": {
       "definition": {
-        "path": "shaders/effects/filter/plasticWrap/definition.js",
-        "sha256": "9b718e9265e0cfabb7d4cd701d52b03a03f175a46d870efb4f1b29a4a4f4bbd8",
+        "path": "shaders/effects/filter/plasticWrap/definition.json",
+        "sha256": "f66e42df07597cb98742181a793975a77add9fd4d8a8068d9f3559a03f2575c7",
         "methods": []
       },
       "sources": [
@@ -2140,8 +1879,8 @@
     },
     "filter/polar": {
       "definition": {
-        "path": "shaders/effects/filter/polar/definition.js",
-        "sha256": "165ec2d2d0f0dcc0e01ff60810a2bf2d541f35de691a0b01f7d5213112a66114",
+        "path": "shaders/effects/filter/polar/definition.json",
+        "sha256": "2daec82fabc78d2cf6f95eaee036323e30bbf2ebe34fe0809b121723fa58559c",
         "methods": []
       },
       "sources": [
@@ -2166,8 +1905,8 @@
     },
     "filter/pondRipples": {
       "definition": {
-        "path": "shaders/effects/filter/pondRipples/definition.js",
-        "sha256": "ef2a00057ff837e14e02da79172b66f73105adb264116ff47166c3face6a58a0",
+        "path": "shaders/effects/filter/pondRipples/definition.json",
+        "sha256": "7b158b1a90889be7675137673d977b443dd448779601081a9dea1c864e208cf7",
         "methods": []
       },
       "sources": [
@@ -2192,8 +1931,8 @@
     },
     "filter/posterize": {
       "definition": {
-        "path": "shaders/effects/filter/posterize/definition.js",
-        "sha256": "619951122d033331fb525bb3ce4d3ebcead9a5b8c591cf0d0b0dcdf5583e0924",
+        "path": "shaders/effects/filter/posterize/definition.json",
+        "sha256": "946c1546f8fa61508c42d24044bf0d589dee34322641108419531d9a91b21906",
         "methods": []
       },
       "sources": [
@@ -2218,8 +1957,8 @@
     },
     "filter/prismaticAberration": {
       "definition": {
-        "path": "shaders/effects/filter/prismaticAberration/definition.js",
-        "sha256": "829fc0d15f2e9a94c7342e08e3fac99a788ba80533fdd38c0b721343aa5fb42c",
+        "path": "shaders/effects/filter/prismaticAberration/definition.json",
+        "sha256": "dd063de5db54dd7ccf0045e2bca385111a555c7366fd10f89781354542ff5c48",
         "methods": []
       },
       "sources": [
@@ -2242,10 +1981,36 @@
         "mrt": false
       }
     },
+    "filter/refract": {
+      "definition": {
+        "path": "shaders/effects/filter/refract/definition.json",
+        "sha256": "de38e8f0ad5eecaa495272e2a7a6d033e81865d82b49aea25595e5be1a6992c0",
+        "methods": []
+      },
+      "sources": [
+        "shaders/effects/filter/refract/glsl/refract.glsl"
+      ],
+      "webgl2Conversions": [],
+      "features": {
+        "uniformBlock": false,
+        "halfPacking": false,
+        "vertexId": false,
+        "vertexTexelFetch": false,
+        "vertexPointSize": false,
+        "computePassType": false,
+        "computeConvention": false,
+        "nativeCompute": false,
+        "storageBuffer": false,
+        "volumeTexture": false,
+        "cubeSampler": false,
+        "integerSampler": false,
+        "mrt": false
+      }
+    },
     "filter/reindex": {
       "definition": {
-        "path": "shaders/effects/filter/reindex/definition.js",
-        "sha256": "71bcbbe1154226080c1d3d8ebac8f7ee8c04c9179000c06ce2194637b95e1322",
+        "path": "shaders/effects/filter/reindex/definition.json",
+        "sha256": "8376a98fb3d41e25d3fc732d36f473bffc18f6310105c8f12d381521a169a1e4",
         "methods": []
       },
       "sources": [
@@ -2272,8 +2037,8 @@
     },
     "filter/relief": {
       "definition": {
-        "path": "shaders/effects/filter/relief/definition.js",
-        "sha256": "874a82bc81d67b1532af255d0039232e767a49a7c863e7c846eccc0ca989cc5c",
+        "path": "shaders/effects/filter/relief/definition.json",
+        "sha256": "04e54e4284b8c28615d8d9ffe7bcf2d9899c6e661fcc1248b1fc858167ebb6be",
         "methods": []
       },
       "sources": [
@@ -2300,8 +2065,8 @@
     },
     "filter/repeat": {
       "definition": {
-        "path": "shaders/effects/filter/repeat/definition.js",
-        "sha256": "328ec0b8ec8f3657444865392c79a67f54ff4ab0a6a4812b98ba9b33b40b21ba",
+        "path": "shaders/effects/filter/repeat/definition.json",
+        "sha256": "dd1862a3237b501e2aab86dc06224ccd0d64064830ee87388352dd2800b4365a",
         "methods": []
       },
       "sources": [
@@ -2326,8 +2091,8 @@
     },
     "filter/reverb": {
       "definition": {
-        "path": "shaders/effects/filter/reverb/definition.js",
-        "sha256": "41dee53267b9f4228fe5804e2230b8923023130acf77500aa3dea85d6f606179",
+        "path": "shaders/effects/filter/reverb/definition.json",
+        "sha256": "88f3c5a86ef65b9737a87b10c6a7fe2856565481f40dc4be2761b823a0e09ee2",
         "methods": []
       },
       "sources": [
@@ -2352,8 +2117,8 @@
     },
     "filter/ridge": {
       "definition": {
-        "path": "shaders/effects/filter/ridge/definition.js",
-        "sha256": "f81adc237333326274b54692a420bdfaba3fbb615f4282926567d25d6ebf2ee9",
+        "path": "shaders/effects/filter/ridge/definition.json",
+        "sha256": "3eb5d94088207650f99bef6be65433894186f7b6d576f9700623b495992f653c",
         "methods": []
       },
       "sources": [
@@ -2378,8 +2143,8 @@
     },
     "filter/rotate": {
       "definition": {
-        "path": "shaders/effects/filter/rotate/definition.js",
-        "sha256": "177ddebafc96c81815c380052c2232d19f82e9f9c0945c2e8de6aab29d8f3638",
+        "path": "shaders/effects/filter/rotate/definition.json",
+        "sha256": "006aebc569ed351a1c74c94d6344de655119cd2f30a401bcad141d356a7e279b",
         "methods": []
       },
       "sources": [
@@ -2404,8 +2169,8 @@
     },
     "filter/scale": {
       "definition": {
-        "path": "shaders/effects/filter/scale/definition.js",
-        "sha256": "f8cd6997b7be1ac010a8d2cd1d8c4035efe3630e2ca82fe3c9fbf35b433b5fba",
+        "path": "shaders/effects/filter/scale/definition.json",
+        "sha256": "aacce8bea497dba32c342d7ad47adc2151748a1c50ea8aa6414745f686ef7d76",
         "methods": []
       },
       "sources": [
@@ -2430,8 +2195,8 @@
     },
     "filter/scanlineError": {
       "definition": {
-        "path": "shaders/effects/filter/scanlineError/definition.js",
-        "sha256": "7487e6c1d0089785d0ca5078ad6cc174c140cc5120e0fce9d9a771a3f42ee80d",
+        "path": "shaders/effects/filter/scanlineError/definition.json",
+        "sha256": "cc2558d7ba0c829c19c480399c8f38074a5b63a526e50e4650da6debbd78ab76",
         "methods": []
       },
       "sources": [
@@ -2456,8 +2221,8 @@
     },
     "filter/scatter": {
       "definition": {
-        "path": "shaders/effects/filter/scatter/definition.js",
-        "sha256": "0471e14233f7e8a48647163182861ad14f1501862e12674465255d1fe28c04cb",
+        "path": "shaders/effects/filter/scatter/definition.json",
+        "sha256": "ced3d02eeaf5f0c8f454ae112e0e8bd30f2a1e84d51f9346314a802b499adc06",
         "methods": []
       },
       "sources": [
@@ -2483,14 +2248,12 @@
     },
     "filter/scratches": {
       "definition": {
-        "path": "shaders/effects/filter/scratches/definition.js",
-        "sha256": "0668b1a3236239f98ac6ef5ed4451576eab0d5b4b982bada58995f1e2421bacc",
-        "methods": [
-          "asyncInit"
-        ]
+        "path": "shaders/effects/filter/scratches/definition.json",
+        "sha256": "3604edd327a1c2a776df7f69dd64a055c87649e5a603aab040998db7fab683c7",
+        "methods": []
       },
       "sources": [
-        "shaders/effects/filter/scratches/glsl/scratchesBlend.glsl"
+        "shaders/effects/filter/scratches/glsl/scratches.glsl"
       ],
       "webgl2Conversions": [],
       "features": {
@@ -2511,8 +2274,8 @@
     },
     "filter/scroll": {
       "definition": {
-        "path": "shaders/effects/filter/scroll/definition.js",
-        "sha256": "d72818b0c9c035b95a1f9c4f1a00b5d963fa8da13d65171416d7e1cd4d48bece",
+        "path": "shaders/effects/filter/scroll/definition.json",
+        "sha256": "996075847118b0429927905f6ebffde4aa6c0144b96e02b791ca9a205e37b116",
         "methods": []
       },
       "sources": [
@@ -2537,8 +2300,8 @@
     },
     "filter/seamless": {
       "definition": {
-        "path": "shaders/effects/filter/seamless/definition.js",
-        "sha256": "63cc1dc22cb584282f5f875fbb1f6fc4d3ca1e98e8ef18d09588cea51afab2a5",
+        "path": "shaders/effects/filter/seamless/definition.json",
+        "sha256": "a1dfb965fbc2ac3f5dbf98bc81c22597df489333fb392e382e077c3ab52e5836",
         "methods": []
       },
       "sources": [
@@ -2563,8 +2326,8 @@
     },
     "filter/sharpen": {
       "definition": {
-        "path": "shaders/effects/filter/sharpen/definition.js",
-        "sha256": "ff6039d22850ee3bbf5f45ba0f9a797c6c4b746a3d8492bf88e82b03fea9185e",
+        "path": "shaders/effects/filter/sharpen/definition.json",
+        "sha256": "5cba5369b202bafaa680686f4d4c836f35dcc7aec053261fbb7242457c8e722f",
         "methods": []
       },
       "sources": [
@@ -2589,8 +2352,8 @@
     },
     "filter/simpleAberration": {
       "definition": {
-        "path": "shaders/effects/filter/simpleAberration/definition.js",
-        "sha256": "8678abc9e281782722d14bba6c10f0fb64f9afbf409866d9ba15c093ee81eb39",
+        "path": "shaders/effects/filter/simpleAberration/definition.json",
+        "sha256": "ab83992f8b082ff1cf7248544f58dd548b05cc170397b6438bc3f96c77c16019",
         "methods": []
       },
       "sources": [
@@ -2615,8 +2378,8 @@
     },
     "filter/sine": {
       "definition": {
-        "path": "shaders/effects/filter/sine/definition.js",
-        "sha256": "dc254783a63fab446c23166f12f476a980f53b8e7378018aafa4bafbf86c6389",
+        "path": "shaders/effects/filter/sine/definition.json",
+        "sha256": "8b109ff5bbb57f2eac70ac6a7e9d5710b23b006dffb983d0e1fccf2930326ee9",
         "methods": []
       },
       "sources": [
@@ -2641,8 +2404,8 @@
     },
     "filter/skew": {
       "definition": {
-        "path": "shaders/effects/filter/skew/definition.js",
-        "sha256": "2466525a130855aa202e9883edb0bb984ffa1b64c026e2e9eb9b7e9e73aee217",
+        "path": "shaders/effects/filter/skew/definition.json",
+        "sha256": "1bcd7ae7e020dbfeccddfd8e9bb15b069b1adfc436a72cd6b70406102923ea83",
         "methods": []
       },
       "sources": [
@@ -2667,8 +2430,8 @@
     },
     "filter/smooth": {
       "definition": {
-        "path": "shaders/effects/filter/smooth/definition.js",
-        "sha256": "cbf3ab36d6d6883bb56aee663f69637d1b77eb7dc8162885942810bcc609f483",
+        "path": "shaders/effects/filter/smooth/definition.json",
+        "sha256": "74a99b6dff238beb9e49927529158af33e655af366f845dad89ef9b21f479296",
         "methods": []
       },
       "sources": [
@@ -2694,8 +2457,8 @@
     },
     "filter/smoothstep": {
       "definition": {
-        "path": "shaders/effects/filter/smoothstep/definition.js",
-        "sha256": "022c85a1de279349ed4d870b9e1c01f34d2634514d4f396d4dd49f0c810cfa4b",
+        "path": "shaders/effects/filter/smoothstep/definition.json",
+        "sha256": "5f1a61c0ee259995e18cfb6ffa76b47861442d7af7d49f52914c8e2e394e4d28",
         "methods": []
       },
       "sources": [
@@ -2720,8 +2483,8 @@
     },
     "filter/snow": {
       "definition": {
-        "path": "shaders/effects/filter/snow/definition.js",
-        "sha256": "4008170b96868f4c2074a72ff665c964143cfe74850d6436e9e82c3172745fbc",
+        "path": "shaders/effects/filter/snow/definition.json",
+        "sha256": "0fcf1227c7cd55b334812b7000fcc8594c4ae6a1ba81d0afbc1ec6a33c908871",
         "methods": []
       },
       "sources": [
@@ -2746,8 +2509,8 @@
     },
     "filter/sobel": {
       "definition": {
-        "path": "shaders/effects/filter/sobel/definition.js",
-        "sha256": "e73b4e9c0c28113844af1e62db553606e0ffb28f9168b7527e53c50a577b7f5e",
+        "path": "shaders/effects/filter/sobel/definition.json",
+        "sha256": "566795a94d01d00d934d3149427edea05da88705cec957f2d682e9f0ab46a506",
         "methods": []
       },
       "sources": [
@@ -2772,8 +2535,8 @@
     },
     "filter/spatter": {
       "definition": {
-        "path": "shaders/effects/filter/spatter/definition.js",
-        "sha256": "92bb473df012f6654f40ced92b5f4f363ea96f337a3fca04960a9d91b01bc4ae",
+        "path": "shaders/effects/filter/spatter/definition.json",
+        "sha256": "8116a0dbf68b06547ca3d58e5b99de0eb69e17dfd849de38a6a7eeafdc32d0fb",
         "methods": []
       },
       "sources": [
@@ -2798,8 +2561,8 @@
     },
     "filter/spinBlur": {
       "definition": {
-        "path": "shaders/effects/filter/spinBlur/definition.js",
-        "sha256": "fd7bcb200e568bbcdbeee6e9920ca23ae3f1e952180c699e8b6f0eb1d83de648",
+        "path": "shaders/effects/filter/spinBlur/definition.json",
+        "sha256": "44fbe8d64198a82779cb552eef2d00bcc063c51dc2da5dd384a7ca0d20fb8edd",
         "methods": []
       },
       "sources": [
@@ -2824,8 +2587,8 @@
     },
     "filter/spiral": {
       "definition": {
-        "path": "shaders/effects/filter/spiral/definition.js",
-        "sha256": "0d74ec8b58fdccfa7e5dfad57a4d3870e22517b1c0818862f0914e42f8bdfd48",
+        "path": "shaders/effects/filter/spiral/definition.json",
+        "sha256": "69fcc2869f3491d32f654ae915b54432a156321d928c6f68d0ad928bb29ab4ba",
         "methods": []
       },
       "sources": [
@@ -2850,8 +2613,8 @@
     },
     "filter/spookyTicker": {
       "definition": {
-        "path": "shaders/effects/filter/spookyTicker/definition.js",
-        "sha256": "8013809bf8f728e581ddc0d9af9639ceef7fc667507471d8b57e6cd7c51a7dac",
+        "path": "shaders/effects/filter/spookyTicker/definition.json",
+        "sha256": "fd12173cba2b4b6a4d6b03118a76dd0524c677761d73def8e24033488b200916",
         "methods": []
       },
       "sources": [
@@ -2876,8 +2639,8 @@
     },
     "filter/stamp": {
       "definition": {
-        "path": "shaders/effects/filter/stamp/definition.js",
-        "sha256": "4a22883e188bb43b42918521a281d1cfcfbdd54e605da42778ef542ebbba2fad",
+        "path": "shaders/effects/filter/stamp/definition.json",
+        "sha256": "f9a71d02611e6b1ecb20b640008dab27f7f948dd8f478663eed1a31a78a1febe",
         "methods": []
       },
       "sources": [
@@ -2904,8 +2667,8 @@
     },
     "filter/step": {
       "definition": {
-        "path": "shaders/effects/filter/step/definition.js",
-        "sha256": "46eade12c2faa7f447b19884c770d7d077b55af996448c7fc8136f5bd1a9eebc",
+        "path": "shaders/effects/filter/step/definition.json",
+        "sha256": "1b76292e862a3e791851a8ee7b468822a43ccb37522f52a5eb84b8682db27550",
         "methods": []
       },
       "sources": [
@@ -2930,8 +2693,8 @@
     },
     "filter/stipple": {
       "definition": {
-        "path": "shaders/effects/filter/stipple/definition.js",
-        "sha256": "a52a4a9d29e2064ba4e4dcd3a621b2603622046929c1047b80d0233cea050f34",
+        "path": "shaders/effects/filter/stipple/definition.json",
+        "sha256": "890213999424673af15ff2abe0310980c32f9663a368d8aa110d4e017c0d23b4",
         "methods": []
       },
       "sources": [
@@ -2956,14 +2719,12 @@
     },
     "filter/strayHair": {
       "definition": {
-        "path": "shaders/effects/filter/strayHair/definition.js",
-        "sha256": "67ef0436220641b7d29c45bb2fd3e84286f517210d53553db22189d86eb16acb",
-        "methods": [
-          "asyncInit"
-        ]
+        "path": "shaders/effects/filter/strayHair/definition.json",
+        "sha256": "6857b4d60047a31ebfeb6c90e7eab5ff08298ed7234cfc363d967ab46c011b48",
+        "methods": []
       },
       "sources": [
-        "shaders/effects/filter/strayHair/glsl/strayHairBlend.glsl"
+        "shaders/effects/filter/strayHair/glsl/strayHair.glsl"
       ],
       "webgl2Conversions": [],
       "features": {
@@ -2984,8 +2745,8 @@
     },
     "filter/strokes": {
       "definition": {
-        "path": "shaders/effects/filter/strokes/definition.js",
-        "sha256": "1577b7c6b5cd66e35d8bddc8a6b922b2d9dd828c104354eb4c677a06b65511de",
+        "path": "shaders/effects/filter/strokes/definition.json",
+        "sha256": "8cbb7697fdec32b15cf39f826135e6841f2d72349e249e4ad02552043db23c37",
         "methods": []
       },
       "sources": [
@@ -3011,8 +2772,8 @@
     },
     "filter/temporalAberration": {
       "definition": {
-        "path": "shaders/effects/filter/temporalAberration/definition.js",
-        "sha256": "54e913ffc112c5208ae0016c8d3758883b61cd2dd2b2ca464aa81ae518845859",
+        "path": "shaders/effects/filter/temporalAberration/definition.json",
+        "sha256": "84be3d5e185c400fc8f0d02dc001d577219fe801329171c037f80a8d38213886",
         "methods": []
       },
       "sources": [
@@ -3038,8 +2799,8 @@
     },
     "filter/tetraColorArray": {
       "definition": {
-        "path": "shaders/effects/filter/tetraColorArray/definition.js",
-        "sha256": "7f204552f0277040833250c9ad14943f0805c3a6c57d1088e3c1c39a102f6e70",
+        "path": "shaders/effects/filter/tetraColorArray/definition.json",
+        "sha256": "e9b27841ad667706bb079a822a5e266313e29d0961c96199142f5e1ef1aee491",
         "methods": []
       },
       "sources": [
@@ -3064,8 +2825,8 @@
     },
     "filter/tetraCosine": {
       "definition": {
-        "path": "shaders/effects/filter/tetraCosine/definition.js",
-        "sha256": "8cc1fad0547f871228060096cf89cafef0d77dcfd2913efde8ae8bc78d603795",
+        "path": "shaders/effects/filter/tetraCosine/definition.json",
+        "sha256": "39f0ff0cb6fc08af78d7a0151e43b020e1964ee374fc5fac840e5f8c71485b70",
         "methods": []
       },
       "sources": [
@@ -3090,8 +2851,8 @@
     },
     "filter/text": {
       "definition": {
-        "path": "shaders/effects/filter/text/definition.js",
-        "sha256": "7046dee495b4e3d44d6c89ef173ebc4801f9c3e72cf3e75afd3c9b9945f5d35e",
+        "path": "shaders/effects/filter/text/definition.json",
+        "sha256": "cb26331aaa2e7d6bc158d26effa528cd2adb5fb7a47fecbd154484f3a2d22959",
         "methods": []
       },
       "sources": [
@@ -3116,8 +2877,8 @@
     },
     "filter/texture": {
       "definition": {
-        "path": "shaders/effects/filter/texture/definition.js",
-        "sha256": "6f479d8f2653ac0b9bc1d4997d629ee8dd7294f80c49e2d58fd06db8e8bcd45f",
+        "path": "shaders/effects/filter/texture/definition.json",
+        "sha256": "805742e70a00a01aeee6877dafcdeeafcdb197ad77ce7320a8817fa8b580d7d8",
         "methods": []
       },
       "sources": [
@@ -3142,8 +2903,8 @@
     },
     "filter/threshold": {
       "definition": {
-        "path": "shaders/effects/filter/threshold/definition.js",
-        "sha256": "7e8d7479cf475d401b7dc62d008f908d3d83b5a096f5fc68370600aa65a968dd",
+        "path": "shaders/effects/filter/threshold/definition.json",
+        "sha256": "90db1c1b26ba49c3fa92d6659358fdf802cc991f73e498c9317ada077151d9d1",
         "methods": []
       },
       "sources": [
@@ -3168,8 +2929,8 @@
     },
     "filter/tile": {
       "definition": {
-        "path": "shaders/effects/filter/tile/definition.js",
-        "sha256": "f2ea9dfd9375d37190124b41fa68be8fb0810836b11c310b2c1ace4676757572",
+        "path": "shaders/effects/filter/tile/definition.json",
+        "sha256": "2370129055f56529106d5e1beedfceb2b973e03d0646003bea578e4ec89e014f",
         "methods": []
       },
       "sources": [
@@ -3194,8 +2955,8 @@
     },
     "filter/tint": {
       "definition": {
-        "path": "shaders/effects/filter/tint/definition.js",
-        "sha256": "c97e6ff45f0433b8c541698f2dd42512e7887f3617a921b171787cec3105a919",
+        "path": "shaders/effects/filter/tint/definition.json",
+        "sha256": "a222cb61d413c47e325de87aad3e15508622344bd628ec17ecb6deb761383221",
         "methods": []
       },
       "sources": [
@@ -3220,8 +2981,8 @@
     },
     "filter/translate": {
       "definition": {
-        "path": "shaders/effects/filter/translate/definition.js",
-        "sha256": "5694c80e9b915adc6ded324eef4dbc1075cd625cacb9f567baf4a634e0f9ea83",
+        "path": "shaders/effects/filter/translate/definition.json",
+        "sha256": "fe95aaa346dcc71ab73561dc87e6ce63b461e5f4f717739eb6b0b8e264dbd830",
         "methods": []
       },
       "sources": [
@@ -3246,8 +3007,8 @@
     },
     "filter/tunnel": {
       "definition": {
-        "path": "shaders/effects/filter/tunnel/definition.js",
-        "sha256": "1044726fa2969ceb1702d389877ada58c986cedaaa401663a2b414e718e39748",
+        "path": "shaders/effects/filter/tunnel/definition.json",
+        "sha256": "065caef8872eefc80c6e6899b9e3674ca07536708ad386a056b9407ce40a2ba3",
         "methods": []
       },
       "sources": [
@@ -3272,8 +3033,8 @@
     },
     "filter/unsharpMask": {
       "definition": {
-        "path": "shaders/effects/filter/unsharpMask/definition.js",
-        "sha256": "20f1404de947371651469f1a88f7a0d3b0223d1a72f5a3e9efe87820795bc584",
+        "path": "shaders/effects/filter/unsharpMask/definition.json",
+        "sha256": "e6fc4395cddaff15de96fb2e4072ce06c7d3bd9ae1e59a31d9df6a05061fc83c",
         "methods": []
       },
       "sources": [
@@ -3300,8 +3061,8 @@
     },
     "filter/vaseline": {
       "definition": {
-        "path": "shaders/effects/filter/vaseline/definition.js",
-        "sha256": "a2716ff5b389f98dbdea40f8b7609b62919681d75fa2f9c99bb56effc67eafd0",
+        "path": "shaders/effects/filter/vaseline/definition.json",
+        "sha256": "12664ca59c6c0d13b4e29ab5dc8e3bae137700c22af3416fdd41e9f783fd9d0a",
         "methods": []
       },
       "sources": [
@@ -3326,8 +3087,8 @@
     },
     "filter/vignette": {
       "definition": {
-        "path": "shaders/effects/filter/vignette/definition.js",
-        "sha256": "c2e3bb3a5a3ff60b9239cccd6c839bb9013ea2ca1671f51a4ee097e895d02169",
+        "path": "shaders/effects/filter/vignette/definition.json",
+        "sha256": "dacdf79bea6d7a988431c1d546b5469f35c19e136e282b5e9d9c61543d514100",
         "methods": []
       },
       "sources": [
@@ -3352,8 +3113,8 @@
     },
     "filter/warp": {
       "definition": {
-        "path": "shaders/effects/filter/warp/definition.js",
-        "sha256": "58867df99c26ef03c99c7ac66fdbc99a446a7109ecd3418a3ee1b15a8bedc5a2",
+        "path": "shaders/effects/filter/warp/definition.json",
+        "sha256": "fbe5c33246e35ce188fc84e9716ce6b3ba886b83fcc436ace58e9d6ce97be418",
         "methods": []
       },
       "sources": [
@@ -3378,8 +3139,8 @@
     },
     "filter/watercolor": {
       "definition": {
-        "path": "shaders/effects/filter/watercolor/definition.js",
-        "sha256": "9e2996017bdf3a5862b4bb21ebef9e75e65e9bd5e0a94b6bf67385d8983ff2f2",
+        "path": "shaders/effects/filter/watercolor/definition.json",
+        "sha256": "635b6c467dd30f4ed3fc11489f150a32cf790b097f886b8933b1a968dcf3d9d4",
         "methods": []
       },
       "sources": [
@@ -3406,8 +3167,8 @@
     },
     "filter/waves": {
       "definition": {
-        "path": "shaders/effects/filter/waves/definition.js",
-        "sha256": "ba6930f8a86454d517d709e2b0f02fe13268baa7381d3f5fc7c76809fce03f62",
+        "path": "shaders/effects/filter/waves/definition.json",
+        "sha256": "10ae00b09578032afe41c050377a6b8caadb83cf16e808a32d9f909b66dfaa3c",
         "methods": []
       },
       "sources": [
@@ -3432,8 +3193,8 @@
     },
     "filter/wind": {
       "definition": {
-        "path": "shaders/effects/filter/wind/definition.js",
-        "sha256": "04644ab07343e3a542ec9befad6387886d3e340da9b84adbb28e3ec115a0b071",
+        "path": "shaders/effects/filter/wind/definition.json",
+        "sha256": "bc7989d3e352b640b80be50a897d2ec031c498dab6fed5cc2ad698bce6f0f193",
         "methods": []
       },
       "sources": [
@@ -3458,8 +3219,8 @@
     },
     "filter/wobble": {
       "definition": {
-        "path": "shaders/effects/filter/wobble/definition.js",
-        "sha256": "20b1d469402d939f28761558ec27ce69dc8cb186d69541a6237afa51b9e62aec",
+        "path": "shaders/effects/filter/wobble/definition.json",
+        "sha256": "f6df163a7c94ec4cd5df38c18e5c4daa9901ba4d0f244df52ea766f1e3e58222",
         "methods": []
       },
       "sources": [
@@ -3484,8 +3245,8 @@
     },
     "filter/wormhole": {
       "definition": {
-        "path": "shaders/effects/filter/wormhole/definition.js",
-        "sha256": "ff0c633f5ddc7a26b9fa268316a1614dabe5e946d3483b09d105adccb2683d51",
+        "path": "shaders/effects/filter/wormhole/definition.json",
+        "sha256": "240f0f520d7c5f9fc4f1804b20906fee7f709ad5e81513e929a224a6492d7e32",
         "methods": []
       },
       "sources": [
@@ -3513,8 +3274,8 @@
     },
     "filter/zoomBlur": {
       "definition": {
-        "path": "shaders/effects/filter/zoomBlur/definition.js",
-        "sha256": "d730e8e58636895142d99ac2717e8d28fca9163ee4eff707e426aa8392f06f88",
+        "path": "shaders/effects/filter/zoomBlur/definition.json",
+        "sha256": "df7ec319284a3af88d324058425bcd05f8eebdfe01ea250f628f8a185055b7c0",
         "methods": []
       },
       "sources": [
@@ -3539,8 +3300,8 @@
     },
     "filter3d/flow3d": {
       "definition": {
-        "path": "shaders/effects/filter3d/flow3d/definition.js",
-        "sha256": "6b47b65aa97bca7d383675630cb8f7a56c36cae473e11ac0b4e8810b449bf71a",
+        "path": "shaders/effects/filter3d/flow3d/definition.json",
+        "sha256": "9ebd112d42fe957c8408a5829803aa98412746656569a5fe9c15a83a4cf88e3e",
         "methods": []
       },
       "sources": [
@@ -3570,8 +3331,8 @@
     },
     "filter3d/palette3d": {
       "definition": {
-        "path": "shaders/effects/filter3d/palette3d/definition.js",
-        "sha256": "070b16496ef076823d52268bb662e44b2a28529251d3bc47a0e8bb94712a58f9",
+        "path": "shaders/effects/filter3d/palette3d/definition.json",
+        "sha256": "fddc8881d7177c0d0148698bd3a88eb14dd27388ad5df9f36ecf0a816800c43a",
         "methods": []
       },
       "sources": [
@@ -3596,8 +3357,8 @@
     },
     "mixer/alphaMask": {
       "definition": {
-        "path": "shaders/effects/mixer/alphaMask/definition.js",
-        "sha256": "709fe8f8ab43b87660a4fcf032634c784e96329523346ca5c567959763783274",
+        "path": "shaders/effects/mixer/alphaMask/definition.json",
+        "sha256": "3f021e7602818c84bcd7cc4e04922301afff5381c26436686c4b9a49936aa0e6",
         "methods": []
       },
       "sources": [
@@ -3622,8 +3383,8 @@
     },
     "mixer/applyMode": {
       "definition": {
-        "path": "shaders/effects/mixer/applyMode/definition.js",
-        "sha256": "00dd6ca8d3b3c7cc71d3f28565892a6b4f4e6c83d39da937ac2780e9a6c62bbd",
+        "path": "shaders/effects/mixer/applyMode/definition.json",
+        "sha256": "dc6d93b47a85e712a712d2fc6b090c374d80ed4e35240331d69ba0b15cc76f6a",
         "methods": []
       },
       "sources": [
@@ -3648,8 +3409,8 @@
     },
     "mixer/blendMode": {
       "definition": {
-        "path": "shaders/effects/mixer/blendMode/definition.js",
-        "sha256": "89708107a41d6c3abe87919cdd40a285c8e7247ba1cdf2369a41ccd6db4b6f95",
+        "path": "shaders/effects/mixer/blendMode/definition.json",
+        "sha256": "270e95c17f7bc503016d7304b14ddfbc481f3274563b67bcd7dbde375d7552bc",
         "methods": []
       },
       "sources": [
@@ -3674,8 +3435,8 @@
     },
     "mixer/cellSplit": {
       "definition": {
-        "path": "shaders/effects/mixer/cellSplit/definition.js",
-        "sha256": "fbc78fb84aec41cdf53374f74f9b7e73165ff609077912232f973205c685228d",
+        "path": "shaders/effects/mixer/cellSplit/definition.json",
+        "sha256": "1fd697820c9352e6ead4b89cec41836b65788ada14f303faef3243539b185e69",
         "methods": []
       },
       "sources": [
@@ -3700,8 +3461,8 @@
     },
     "mixer/centerMask": {
       "definition": {
-        "path": "shaders/effects/mixer/centerMask/definition.js",
-        "sha256": "b3d6600bfdf5f1b99e8d90186b4dfbe6833221214e482b12e7b933a83c33bcde",
+        "path": "shaders/effects/mixer/centerMask/definition.json",
+        "sha256": "6a7671be458295fcdcec143c15910f29ba56680546daf69a66e5f567f273125f",
         "methods": []
       },
       "sources": [
@@ -3726,8 +3487,8 @@
     },
     "mixer/channelCombine": {
       "definition": {
-        "path": "shaders/effects/mixer/channelCombine/definition.js",
-        "sha256": "271bbe12a7d6064648455b4ca3706963f571da1c84eda19bb0dcade12184f411",
+        "path": "shaders/effects/mixer/channelCombine/definition.json",
+        "sha256": "4d371f89ea3be8a10e3910846097281471df4fe107b54b7c2e54172e050e2380",
         "methods": []
       },
       "sources": [
@@ -3750,10 +3511,62 @@
         "mrt": false
       }
     },
+    "mixer/coalesce": {
+      "definition": {
+        "path": "shaders/effects/mixer/coalesce/definition.json",
+        "sha256": "526e84a55ce2cac3a248ee10aad8ac22e85f256966a2865be8478a22bc6d52c2",
+        "methods": []
+      },
+      "sources": [
+        "shaders/effects/mixer/coalesce/glsl/coalesce.glsl"
+      ],
+      "webgl2Conversions": [],
+      "features": {
+        "uniformBlock": false,
+        "halfPacking": false,
+        "vertexId": false,
+        "vertexTexelFetch": false,
+        "vertexPointSize": false,
+        "computePassType": false,
+        "computeConvention": false,
+        "nativeCompute": false,
+        "storageBuffer": false,
+        "volumeTexture": false,
+        "cubeSampler": false,
+        "integerSampler": false,
+        "mrt": false
+      }
+    },
+    "mixer/composite": {
+      "definition": {
+        "path": "shaders/effects/mixer/composite/definition.json",
+        "sha256": "659572f1c1248618f5d29a5fc5ff9121d20cc81ddef1827a2a7e701d10d1231b",
+        "methods": []
+      },
+      "sources": [
+        "shaders/effects/mixer/composite/glsl/composite.glsl"
+      ],
+      "webgl2Conversions": [],
+      "features": {
+        "uniformBlock": false,
+        "halfPacking": false,
+        "vertexId": false,
+        "vertexTexelFetch": false,
+        "vertexPointSize": false,
+        "computePassType": false,
+        "computeConvention": false,
+        "nativeCompute": false,
+        "storageBuffer": false,
+        "volumeTexture": false,
+        "cubeSampler": false,
+        "integerSampler": false,
+        "mrt": false
+      }
+    },
     "mixer/distortion": {
       "definition": {
-        "path": "shaders/effects/mixer/distortion/definition.js",
-        "sha256": "b4bdb294fa1aec75cafcdf58beae0e819d122cfd92ca3906a8a447cc6bfdbf18",
+        "path": "shaders/effects/mixer/distortion/definition.json",
+        "sha256": "de71419dc2f5563e8bad0dad3cc130f75170b0fab2203701f85e1dea62d9aec3",
         "methods": []
       },
       "sources": [
@@ -3778,8 +3591,8 @@
     },
     "mixer/focusBlur": {
       "definition": {
-        "path": "shaders/effects/mixer/focusBlur/definition.js",
-        "sha256": "72b4cc30c278e2a79c7e0e3317ea31092551ddf5b7617991959f9500d10ee891",
+        "path": "shaders/effects/mixer/focusBlur/definition.json",
+        "sha256": "681230e1e13dea94ceb13801b7eac78119dddd19d69668701ccbb53b2e014d57",
         "methods": []
       },
       "sources": [
@@ -3804,8 +3617,8 @@
     },
     "mixer/mashup": {
       "definition": {
-        "path": "shaders/effects/mixer/mashup/definition.js",
-        "sha256": "67737418a9b196f03b9320e66d8b7b9f108cd6dd587564f778f5bfcf0f9b3d24",
+        "path": "shaders/effects/mixer/mashup/definition.json",
+        "sha256": "11ae7ab67c916691d350ee44f18ec7c640fc7396542c0b1c6bd88253a34458fb",
         "methods": []
       },
       "sources": [
@@ -3830,8 +3643,8 @@
     },
     "mixer/patternMix": {
       "definition": {
-        "path": "shaders/effects/mixer/patternMix/definition.js",
-        "sha256": "c911db084c99e56238adcf6c8a36900b1fd3c8188cb3af268c6defbb875247e1",
+        "path": "shaders/effects/mixer/patternMix/definition.json",
+        "sha256": "2139ad7290165da1fde1900ffea796eb7c5f4889eb09d33afe7dbb1ee1a0f845",
         "methods": []
       },
       "sources": [
@@ -3856,8 +3669,8 @@
     },
     "mixer/shadow": {
       "definition": {
-        "path": "shaders/effects/mixer/shadow/definition.js",
-        "sha256": "58e3e9cdc8a96a93dc72d5370d38f3ac6286acb01071ad78f687209151931371",
+        "path": "shaders/effects/mixer/shadow/definition.json",
+        "sha256": "87946fc069ad78e1953aa4984f30d3ac9cba07672db6e9c3d2dfdbfd95d5fc3e",
         "methods": []
       },
       "sources": [
@@ -3882,8 +3695,8 @@
     },
     "mixer/shapeMask": {
       "definition": {
-        "path": "shaders/effects/mixer/shapeMask/definition.js",
-        "sha256": "fd5f646c4ca18f2802326c7ab2bce9d69e24463d90547d32e532fad6e0b7d81a",
+        "path": "shaders/effects/mixer/shapeMask/definition.json",
+        "sha256": "e6d600c82762dcf9591bf19ad702bc0b105f24fe5d6ae31a2faff5fc7d845ca2",
         "methods": []
       },
       "sources": [
@@ -3908,8 +3721,8 @@
     },
     "mixer/split": {
       "definition": {
-        "path": "shaders/effects/mixer/split/definition.js",
-        "sha256": "73de225536ed8fd273a2d1f13eda1952e43eb9f8af18590961b4f13f26ef0ee6",
+        "path": "shaders/effects/mixer/split/definition.json",
+        "sha256": "e30c74d6b270061d7a7443c296d7d992aa054fc9ec81fb476405f0ea32634c6b",
         "methods": []
       },
       "sources": [
@@ -3934,8 +3747,8 @@
     },
     "mixer/thresholdMix": {
       "definition": {
-        "path": "shaders/effects/mixer/thresholdMix/definition.js",
-        "sha256": "5a8d85e70923c03f007fac200bb2e7bdd604b06633be758d247ad34e4eed73b9",
+        "path": "shaders/effects/mixer/thresholdMix/definition.json",
+        "sha256": "2d66da34bdd99f94b25f217d3e28926709be1d786817c270f08687f92d7a8644",
         "methods": []
       },
       "sources": [
@@ -3960,8 +3773,8 @@
     },
     "mixer/uvRemap": {
       "definition": {
-        "path": "shaders/effects/mixer/uvRemap/definition.js",
-        "sha256": "c83cf1419bab3c5762d5931bb8bc9d1b7604602f147d621096f8ea77125b67dd",
+        "path": "shaders/effects/mixer/uvRemap/definition.json",
+        "sha256": "3ea223cb583e059339eef0e314d860038377ab2555d5096488230a78c934cc8c",
         "methods": []
       },
       "sources": [
@@ -3986,8 +3799,8 @@
     },
     "points/attractor": {
       "definition": {
-        "path": "shaders/effects/points/attractor/definition.js",
-        "sha256": "22d6538e6771c6e1d41bf4188f07c4015ea2dce869251c58d850e19303d3dc89",
+        "path": "shaders/effects/points/attractor/definition.json",
+        "sha256": "9cf8667da8d31a7b99b7517be25178950ab9d4a71fb3593abfc87b715661305c",
         "methods": []
       },
       "sources": [
@@ -4013,8 +3826,8 @@
     },
     "points/buddhabrot": {
       "definition": {
-        "path": "shaders/effects/points/buddhabrot/definition.js",
-        "sha256": "100187e0fbab5e9199b5222698b539094c3661520302b2373ac34bb10f4fa013",
+        "path": "shaders/effects/points/buddhabrot/definition.json",
+        "sha256": "9e9ce45a9bb94f5ffbfffd7d5a91272c1b337f94e89a42eec706fbeddbfac879",
         "methods": []
       },
       "sources": [
@@ -4041,8 +3854,8 @@
     },
     "points/dla": {
       "definition": {
-        "path": "shaders/effects/points/dla/definition.js",
-        "sha256": "cfb4d02ecc02c5f82ca2b7b04f4b2ab4be7a8ed1d5cc729037d921971af7810b",
+        "path": "shaders/effects/points/dla/definition.json",
+        "sha256": "e1672f4049ea029efe37f1d0e3c4c993b2c24c0ec64ee0c1ab65ad8a3484a51b",
         "methods": []
       },
       "sources": [
@@ -4072,8 +3885,8 @@
     },
     "points/flock": {
       "definition": {
-        "path": "shaders/effects/points/flock/definition.js",
-        "sha256": "f451e4e20a66cae92d27c854352e65663e6b39f297e0fe32a08efa4c97f5ea9b",
+        "path": "shaders/effects/points/flock/definition.json",
+        "sha256": "7371a67706e32419d0e81eb6f636306b29459e5231087a9ab72acd48e75f6982",
         "methods": []
       },
       "sources": [
@@ -4099,8 +3912,8 @@
     },
     "points/flow": {
       "definition": {
-        "path": "shaders/effects/points/flow/definition.js",
-        "sha256": "4ef8143c2bb9c71f6874b6b46ff94da0f5686d2e839cd8c0f325c2dbf48b22ae",
+        "path": "shaders/effects/points/flow/definition.json",
+        "sha256": "c88c26d9672fd4f4f7b0a479672f03a972ed751a2fae9593123546c702d60011",
         "methods": []
       },
       "sources": [
@@ -4126,8 +3939,8 @@
     },
     "points/heightGrid": {
       "definition": {
-        "path": "shaders/effects/points/heightGrid/definition.js",
-        "sha256": "09e70d4efd192294651093cb81257d0137df851cde17a5e226617020b2521594",
+        "path": "shaders/effects/points/heightGrid/definition.json",
+        "sha256": "89348197d128919114f813b3cedb446c4897314a34b94de5dd70efeac93b53fa",
         "methods": []
       },
       "sources": [
@@ -4153,8 +3966,8 @@
     },
     "points/hydraulic": {
       "definition": {
-        "path": "shaders/effects/points/hydraulic/definition.js",
-        "sha256": "2887e38bd985e4da85d4bb4b0da25b13c7b8d37f51f7604d03146c0ea27b8322",
+        "path": "shaders/effects/points/hydraulic/definition.json",
+        "sha256": "dd59850118d239ca049479dad7d2822ad945196c8eb53e7e4c92819daa125781",
         "methods": []
       },
       "sources": [
@@ -4180,8 +3993,8 @@
     },
     "points/lenia": {
       "definition": {
-        "path": "shaders/effects/points/lenia/definition.js",
-        "sha256": "3b77defc4b2dadf1394b8c3f13bf32171519738ba95c5d2c69d1d81492ed762e",
+        "path": "shaders/effects/points/lenia/definition.json",
+        "sha256": "7c5cc2801566f8db7fcb092ac73d6d16b87ce5a1b7758e4c9e3f51d01c038c5a",
         "methods": []
       },
       "sources": [
@@ -4211,12 +4024,13 @@
     },
     "points/life": {
       "definition": {
-        "path": "shaders/effects/points/life/definition.js",
-        "sha256": "ee1d6c28ac2fa3bfe03a36a81a6fdae8880dae534662e5fdb47f188cd9e40280",
+        "path": "shaders/effects/points/life/definition.json",
+        "sha256": "1205ff5ae4a220fe31a67cf5af967a0d17c2203a3a7724202ae4b57afe0aaf95",
         "methods": []
       },
       "sources": [
         "shaders/effects/points/life/glsl/agent.glsl",
+        "shaders/effects/points/life/glsl/baseColor.glsl",
         "shaders/effects/points/life/glsl/matrix.glsl",
         "shaders/effects/points/life/glsl/passthrough.glsl"
       ],
@@ -4239,8 +4053,8 @@
     },
     "points/physarum": {
       "definition": {
-        "path": "shaders/effects/points/physarum/definition.js",
-        "sha256": "061dd4774ea9d2b0ad5554bdc3a4664fbdac114764f826fe01b17e983f9a7675",
+        "path": "shaders/effects/points/physarum/definition.json",
+        "sha256": "a7084920520530bf211847fe0650300d53009fd01dabe31e3ef9790cf8dfdf15",
         "methods": []
       },
       "sources": [
@@ -4269,8 +4083,8 @@
     },
     "points/physical": {
       "definition": {
-        "path": "shaders/effects/points/physical/definition.js",
-        "sha256": "d79a5afed63343c47d568784936b19dc7b68e9f0a8abc2e5e52881050bf3c9c6",
+        "path": "shaders/effects/points/physical/definition.json",
+        "sha256": "0d20124feaa1da75c4951ca9d24a382b235da4e83c9706a150e00a47c6525355",
         "methods": []
       },
       "sources": [
@@ -4296,8 +4110,8 @@
     },
     "render/loopBegin": {
       "definition": {
-        "path": "shaders/effects/render/loopBegin/definition.js",
-        "sha256": "6b3a9c8dc4364b59fb761662fc47b83df6699a1994ad90436f8a81d6a5ae10ca",
+        "path": "shaders/effects/render/loopBegin/definition.json",
+        "sha256": "2eac7b98c0c1050dc975925f3300a8ddc8a4a47a1010894f20dcb45bbcb94c4b",
         "methods": []
       },
       "sources": [
@@ -4322,8 +4136,8 @@
     },
     "render/loopEnd": {
       "definition": {
-        "path": "shaders/effects/render/loopEnd/definition.js",
-        "sha256": "712e395bee387bc0c46bad45d9eb72b72a78ac12792a9f5890d4e366ac7e843b",
+        "path": "shaders/effects/render/loopEnd/definition.json",
+        "sha256": "7be33bd875e7c6b95578707c50bd922ec2b384bd6f65d4325cc797dcf2f0c830",
         "methods": []
       },
       "sources": [
@@ -4348,8 +4162,8 @@
     },
     "render/meshLoader": {
       "definition": {
-        "path": "shaders/effects/render/meshLoader/definition.js",
-        "sha256": "76f4c902fb5f7e3cad746e172b224b78b66d79c3512e3275b4153aaa99f21a70",
+        "path": "shaders/effects/render/meshLoader/definition.json",
+        "sha256": "557a5d5487e34d9fa70d386c9ada4c4385139a0bceb4d15cf2bca0aa369fd385",
         "methods": []
       },
       "sources": [
@@ -4374,8 +4188,8 @@
     },
     "render/meshRender": {
       "definition": {
-        "path": "shaders/effects/render/meshRender/definition.js",
-        "sha256": "4ab85873f6851d0d212e6ed71ff8335430ea69310d62924e32e02dd29e045e6f",
+        "path": "shaders/effects/render/meshRender/definition.json",
+        "sha256": "db94621076599ec7f00dc37c6be76098923d6ff0c5a37d5df3f7a8a41bc42966",
         "methods": []
       },
       "sources": [
@@ -4402,8 +4216,8 @@
     },
     "render/pointsBillboardRender": {
       "definition": {
-        "path": "shaders/effects/render/pointsBillboardRender/definition.js",
-        "sha256": "03ac562bd09d8295faa866a1b67a9cbe1ef73355bec51a318153b9d876d8371f",
+        "path": "shaders/effects/render/pointsBillboardRender/definition.json",
+        "sha256": "232eb22af896d480377a553c2ed41eebf650e7a83dcbed58599fa9530db36a34",
         "methods": []
       },
       "sources": [
@@ -4437,8 +4251,8 @@
     },
     "render/pointsEmit": {
       "definition": {
-        "path": "shaders/effects/render/pointsEmit/definition.js",
-        "sha256": "b0453214494848e85261038fec0e4be74428f85ea8f746a9f621d3c8fc5fcac3",
+        "path": "shaders/effects/render/pointsEmit/definition.json",
+        "sha256": "eda21297e32a533ee57f7e858bb9745ba9d75ed4958d76bf0b39f21e3fa85c5b",
         "methods": []
       },
       "sources": [
@@ -4464,8 +4278,8 @@
     },
     "render/pointsRender": {
       "definition": {
-        "path": "shaders/effects/render/pointsRender/definition.js",
-        "sha256": "fecd4c2e97399650b372d498301ef3b43b6eca1374aff4dce1007eec5be45509",
+        "path": "shaders/effects/render/pointsRender/definition.json",
+        "sha256": "f9d93aa4765288a13874cc664d0c35fc217bcba10bd6e37fc7c51085da5f13be",
         "methods": []
       },
       "sources": [
@@ -4494,8 +4308,8 @@
     },
     "render/render3d": {
       "definition": {
-        "path": "shaders/effects/render/render3d/definition.js",
-        "sha256": "5b6ec1eef0011a721da36dc28938bb7caea3642cd71c3ebb1d73678e4d5789fd",
+        "path": "shaders/effects/render/render3d/definition.json",
+        "sha256": "06f7be11802ed5dbb0f6235812ffb1d5f981b3c9788d38fa5f99a52a5ff46d38",
         "methods": []
       },
       "sources": [
@@ -4520,8 +4334,8 @@
     },
     "render/renderCubemap3d": {
       "definition": {
-        "path": "shaders/effects/render/renderCubemap3d/definition.js",
-        "sha256": "b42bda5b878d709f20243bee6cfd545b028e52b8f4f3c4520aec31c41151e128",
+        "path": "shaders/effects/render/renderCubemap3d/definition.json",
+        "sha256": "b2a7ba161688a9d1aea67c041817f71072ed1a1fec6ec098fae5f3798349ba8f",
         "methods": []
       },
       "sources": [
@@ -4546,8 +4360,8 @@
     },
     "render/renderCubemapSurface": {
       "definition": {
-        "path": "shaders/effects/render/renderCubemapSurface/definition.js",
-        "sha256": "deaa278689f0505601fa617d3898d09f7a23187f500ad47d126cfea38acd200e",
+        "path": "shaders/effects/render/renderCubemapSurface/definition.json",
+        "sha256": "7858a5f6d120b9ca556002daaf5e846d3e328d43f13bd13b7e7b21464c8e9342",
         "methods": []
       },
       "sources": [
@@ -4572,8 +4386,8 @@
     },
     "render/renderLandscape3d": {
       "definition": {
-        "path": "shaders/effects/render/renderLandscape3d/definition.js",
-        "sha256": "1abb57d3cd1f8f3a09b2fc2408d43440f6601ec58257cf6b7328fe7b30d68f41",
+        "path": "shaders/effects/render/renderLandscape3d/definition.json",
+        "sha256": "ad54a19e4bfa57e1efdff16cc63739ff3d0b25843785e46056f93f31af9f437e",
         "methods": []
       },
       "sources": [
@@ -4598,8 +4412,8 @@
     },
     "render/renderLit3d": {
       "definition": {
-        "path": "shaders/effects/render/renderLit3d/definition.js",
-        "sha256": "ed212df7f0517ed885fa193b8ceb638bf7fa906b17dc796b9b357dd7d62af649",
+        "path": "shaders/effects/render/renderLit3d/definition.json",
+        "sha256": "a0fb71c1920b5573cf5a95a663fca1c1d67b35e8cec24f7275aed298c7fdae03",
         "methods": []
       },
       "sources": [
@@ -4624,8 +4438,8 @@
     },
     "synth/bitwise": {
       "definition": {
-        "path": "shaders/effects/synth/bitwise/definition.js",
-        "sha256": "6d52d8f8ef9dd5876f96458dd33602a3037fe1bfa3862b9289e5199f6ec260d8",
+        "path": "shaders/effects/synth/bitwise/definition.json",
+        "sha256": "04fe63722acdeeb111881e1eac3793fddcc882f82ca4977e0a5f417d159741b5",
         "methods": []
       },
       "sources": [
@@ -4650,8 +4464,8 @@
     },
     "synth/cell": {
       "definition": {
-        "path": "shaders/effects/synth/cell/definition.js",
-        "sha256": "dca7225a7d2086b84116bac48d986659b854cdf912d9c5c574f925c5e89b7974",
+        "path": "shaders/effects/synth/cell/definition.json",
+        "sha256": "6e2035e980badb1e3c6e92757d297963d5279fc1feb8bbbc5292ce60d768dca7",
         "methods": []
       },
       "sources": [
@@ -4676,8 +4490,8 @@
     },
     "synth/cellularAutomata": {
       "definition": {
-        "path": "shaders/effects/synth/cellularAutomata/definition.js",
-        "sha256": "b30ed89af55c2fc2a6a0bd8ef1b78b15494c4a149392bee5c6c879708802231b",
+        "path": "shaders/effects/synth/cellularAutomata/definition.json",
+        "sha256": "fe813f5869d5c86884bc166897ea0a74e69b6cd73f998b89e32b111382844eed",
         "methods": []
       },
       "sources": [
@@ -4703,8 +4517,8 @@
     },
     "synth/curl": {
       "definition": {
-        "path": "shaders/effects/synth/curl/definition.js",
-        "sha256": "6e4d6208d2467cfb213ac83cf5cae746305784da7b49cec0df88c7e92a69aa97",
+        "path": "shaders/effects/synth/curl/definition.json",
+        "sha256": "bc06c91b31674cd968bd066bca087b45d0bc69b2cc69153b284c3b01d220f06f",
         "methods": []
       },
       "sources": [
@@ -4729,8 +4543,8 @@
     },
     "synth/gabor": {
       "definition": {
-        "path": "shaders/effects/synth/gabor/definition.js",
-        "sha256": "97e158996c32812870c75955966d1a58e7fcb2de3243cbdddb33b60f85cbc9d4",
+        "path": "shaders/effects/synth/gabor/definition.json",
+        "sha256": "1afced4d75b760240aad005db82a5d48545cfd5a77e3f7a3db4ad9714a9d85e1",
         "methods": []
       },
       "sources": [
@@ -4755,8 +4569,8 @@
     },
     "synth/gradient": {
       "definition": {
-        "path": "shaders/effects/synth/gradient/definition.js",
-        "sha256": "67fdaaead26f65b9654ab0c87a23b2205e499931d4dc11f240b9c154de3249e4",
+        "path": "shaders/effects/synth/gradient/definition.json",
+        "sha256": "a80ff24c197b043b4100e0e8bfa4ab65f24e8bccdc2ef082cca9d046b12d761a",
         "methods": []
       },
       "sources": [
@@ -4781,8 +4595,8 @@
     },
     "synth/julia": {
       "definition": {
-        "path": "shaders/effects/synth/julia/definition.js",
-        "sha256": "cb9d6ff6a4d894308fb0045f80a11c6990151faf7a4d9616ee8fd37ad2a94180",
+        "path": "shaders/effects/synth/julia/definition.json",
+        "sha256": "bf74cc9dfc5308c715471e316b00044a95f2bbe2813e1a190f283c5ae4a74318",
         "methods": []
       },
       "sources": [
@@ -4807,8 +4621,8 @@
     },
     "synth/mandala": {
       "definition": {
-        "path": "shaders/effects/synth/mandala/definition.js",
-        "sha256": "fe348221dce5be5bc9ecfaf5c9c89fa1c0d075bac4fb0587225e46155d48c4a1",
+        "path": "shaders/effects/synth/mandala/definition.json",
+        "sha256": "55c8653c14851ed1b48a5314eaf25c44c7cd03f08f339c736dc568bdbabe4978",
         "methods": []
       },
       "sources": [
@@ -4833,8 +4647,8 @@
     },
     "synth/mandelbrot": {
       "definition": {
-        "path": "shaders/effects/synth/mandelbrot/definition.js",
-        "sha256": "d9baee07c1aecb735f106123c599966226f6c3b7238c311216e9a1811e4203f5",
+        "path": "shaders/effects/synth/mandelbrot/definition.json",
+        "sha256": "07b1b646a3530312dc00eb3478d32fc2a4f78605ae4abcffadf08164d30772f4",
         "methods": []
       },
       "sources": [
@@ -4859,13 +4673,9 @@
     },
     "synth/media": {
       "definition": {
-        "path": "shaders/effects/synth/media/definition.js",
-        "sha256": "e70c3427c7be8eaf0681a404d13ba58986f1984afb47534cb105d4280ee401a3",
-        "methods": [
-          "onInit",
-          "onUpdate",
-          "setMediaDimensions"
-        ]
+        "path": "shaders/effects/synth/media/definition.json",
+        "sha256": "4e6c51632ff6abf94032fa0e1ebfd3fb5c885690feb57de7e763c995c8a9afb2",
+        "methods": []
       },
       "sources": [
         "shaders/effects/synth/media/glsl/mediaInput.glsl"
@@ -4889,8 +4699,8 @@
     },
     "synth/mnca": {
       "definition": {
-        "path": "shaders/effects/synth/mnca/definition.js",
-        "sha256": "be75f0d2fa6df5f2ebaa7e54dbbc57c1fa3da969433127aafdd7270400567e6b",
+        "path": "shaders/effects/synth/mnca/definition.json",
+        "sha256": "163c24eb1f14e54cc4264d542f27192c7dc66367605a179f8c2f78726113a670",
         "methods": []
       },
       "sources": [
@@ -4916,8 +4726,8 @@
     },
     "synth/modPattern": {
       "definition": {
-        "path": "shaders/effects/synth/modPattern/definition.js",
-        "sha256": "4a9596b90a664059dba58dda9cc74966739cce88490dcd0b954c52a406b6364f",
+        "path": "shaders/effects/synth/modPattern/definition.json",
+        "sha256": "a224556237ef74816b8ec47ff86b03cc0842256b45ef170fbcb91ef8bc106291",
         "methods": []
       },
       "sources": [
@@ -4942,8 +4752,8 @@
     },
     "synth/navierStokes": {
       "definition": {
-        "path": "shaders/effects/synth/navierStokes/definition.js",
-        "sha256": "31536fb6f6076d3fad397351c6bafb6728da4f40d11cc7111e9cc5b48b9283e1",
+        "path": "shaders/effects/synth/navierStokes/definition.json",
+        "sha256": "f6b8f87f0373d0d356247e5820ea7cc0ea7af3ed7348fbe866d853db4aacebd1",
         "methods": []
       },
       "sources": [
@@ -4974,8 +4784,8 @@
     },
     "synth/newton": {
       "definition": {
-        "path": "shaders/effects/synth/newton/definition.js",
-        "sha256": "240012759919ca19cd7ed163aa40bcd64c23345e08184bef7b8223aeed5fc573",
+        "path": "shaders/effects/synth/newton/definition.json",
+        "sha256": "dd4a14811cdd3e75d17ed02a7fd5e113730c09962fa6bf726a559f69b97a90af",
         "methods": []
       },
       "sources": [
@@ -5000,8 +4810,8 @@
     },
     "synth/noise": {
       "definition": {
-        "path": "shaders/effects/synth/noise/definition.js",
-        "sha256": "c1f3d5b83ee7fbf4fef2e00f2d943686fed39bffa90d495622df4b2766dc74b9",
+        "path": "shaders/effects/synth/noise/definition.json",
+        "sha256": "8ea1410d82b1a551e8a3c531984d77abd81c9bcecd248e6db5cc4d26e0617507",
         "methods": []
       },
       "sources": [
@@ -5026,8 +4836,8 @@
     },
     "synth/osc2d": {
       "definition": {
-        "path": "shaders/effects/synth/osc2d/definition.js",
-        "sha256": "dd25fe9db956b53e53c1e4b3dd3054b819ce834b590a4ceed6c544ba0e8e90ae",
+        "path": "shaders/effects/synth/osc2d/definition.json",
+        "sha256": "886228c75820e8bd8df452643ddccedf97e7630b4974ce179c5dc8cd83629071",
         "methods": []
       },
       "sources": [
@@ -5052,8 +4862,8 @@
     },
     "synth/pattern": {
       "definition": {
-        "path": "shaders/effects/synth/pattern/definition.js",
-        "sha256": "8aba5da8dea8cc9d7535fd6c2c8455770f486c608ebd508bb5c765d235c6cd50",
+        "path": "shaders/effects/synth/pattern/definition.json",
+        "sha256": "c6a27dd4146c60153adac457a36c46dc15e5f84c6ffcdcc91a1cb80a022b3c50",
         "methods": []
       },
       "sources": [
@@ -5078,8 +4888,8 @@
     },
     "synth/perlin": {
       "definition": {
-        "path": "shaders/effects/synth/perlin/definition.js",
-        "sha256": "8ef8bdc3c5005dd5a30d02876a47cc8a036d14faa0f5cd7349c3743e3ef4c8e3",
+        "path": "shaders/effects/synth/perlin/definition.json",
+        "sha256": "804d2760fa9e4789fca73395f858d7d7a7ac8b1cefe1bcde12ddbe6dee8f7ca2",
         "methods": []
       },
       "sources": [
@@ -5104,8 +4914,8 @@
     },
     "synth/polygon": {
       "definition": {
-        "path": "shaders/effects/synth/polygon/definition.js",
-        "sha256": "437257013cc30c3b533b7c61de3ef8fe80fc2b1d07bcc9e7071162ec8c543b34",
+        "path": "shaders/effects/synth/polygon/definition.json",
+        "sha256": "a9dcaafc42a15503dda96b583e151aa1f2f9cd5b0393f5654a2f4c8d58058fae",
         "methods": []
       },
       "sources": [
@@ -5130,8 +4940,8 @@
     },
     "synth/reactionDiffusion": {
       "definition": {
-        "path": "shaders/effects/synth/reactionDiffusion/definition.js",
-        "sha256": "f0feb9c1eaab3d50ac3c6600b32316e10ceead26428aa45d2639c4446ac92045",
+        "path": "shaders/effects/synth/reactionDiffusion/definition.json",
+        "sha256": "300aee78f7a3c9c39873672aa89c034d06c276a01250dad205da70ec0837760a",
         "methods": []
       },
       "sources": [
@@ -5157,8 +4967,8 @@
     },
     "synth/remap": {
       "definition": {
-        "path": "shaders/effects/synth/remap/definition.js",
-        "sha256": "37796e035e1a5c211deb687cf0c4ec2fd6babc0165d8e5df2b233085bbdd2bef",
+        "path": "shaders/effects/synth/remap/definition.json",
+        "sha256": "84d642b6414cdc71e625502c3633c10abb808511d79e5a7ef0728211c025caf4",
         "methods": []
       },
       "sources": [
@@ -5183,8 +4993,8 @@
     },
     "synth/roll": {
       "definition": {
-        "path": "shaders/effects/synth/roll/definition.js",
-        "sha256": "056afa73f9391ada04b21edaf37206c21c9ceb3962f6482a205d6a8497c63333",
+        "path": "shaders/effects/synth/roll/definition.json",
+        "sha256": "e6b958045657afba4dcfab32d55a887e07da9852ae7de8b2d0885eed44a9861f",
         "methods": []
       },
       "sources": [
@@ -5210,8 +5020,8 @@
     },
     "synth/sacredGeometry": {
       "definition": {
-        "path": "shaders/effects/synth/sacredGeometry/definition.js",
-        "sha256": "7fbad65edcdfb50c1eef8a5bff4cb4be6dd86058fa198096542eb1b4594022c5",
+        "path": "shaders/effects/synth/sacredGeometry/definition.json",
+        "sha256": "7f7feaca23f9e34a55f8275eb05e035e678a28768de0999298bb8a6a94f1d2ab",
         "methods": []
       },
       "sources": [
@@ -5236,8 +5046,8 @@
     },
     "synth/scope": {
       "definition": {
-        "path": "shaders/effects/synth/scope/definition.js",
-        "sha256": "39cfc0843be80ac7ce54121ae6562c22a91ff2ecb5b676b235637bdf8ee82955",
+        "path": "shaders/effects/synth/scope/definition.json",
+        "sha256": "1e91bf915920b8cba8ce1803c773d19eeb68b4d427d811c763e1a294804d3c5d",
         "methods": []
       },
       "sources": [
@@ -5262,8 +5072,8 @@
     },
     "synth/shape": {
       "definition": {
-        "path": "shaders/effects/synth/shape/definition.js",
-        "sha256": "f3f1afad354b2efb5d6263fdf525625c71043eba9326646e29b93f6d4dcf9017",
+        "path": "shaders/effects/synth/shape/definition.json",
+        "sha256": "ee2c3b1a805e6b4217b9349f4131117b47424ca3b373707352e4cbf1656609fa",
         "methods": []
       },
       "sources": [
@@ -5288,8 +5098,8 @@
     },
     "synth/solid": {
       "definition": {
-        "path": "shaders/effects/synth/solid/definition.js",
-        "sha256": "8d4620efd3b1a10178827252eb6fe7dc6034ac65e20b685beb211089ecba525c",
+        "path": "shaders/effects/synth/solid/definition.json",
+        "sha256": "bdcd47c8d48ec80b5a9979cf249a5fb912c1fa84133aef5ff297af0b8afc175d",
         "methods": []
       },
       "sources": [
@@ -5314,8 +5124,8 @@
     },
     "synth/spectrum": {
       "definition": {
-        "path": "shaders/effects/synth/spectrum/definition.js",
-        "sha256": "8d5db9a78e7784b6f4c0a2511a2ad6d844d6c01970a876877348710eef353e87",
+        "path": "shaders/effects/synth/spectrum/definition.json",
+        "sha256": "72284878eccf8e9c9535b9e24cf5be181c6b49441d54e693bb4e99ef41ccf516",
         "methods": []
       },
       "sources": [
@@ -5340,8 +5150,8 @@
     },
     "synth/subdivide": {
       "definition": {
-        "path": "shaders/effects/synth/subdivide/definition.js",
-        "sha256": "1e2a1ee0ec536e608f623e115e0f6869bf83f31709b0892535f0ba70e83bc782",
+        "path": "shaders/effects/synth/subdivide/definition.json",
+        "sha256": "6ae83781ec1d05a98f52275e0d29451848e5d87410f74903dfc4c1268897a71b",
         "methods": []
       },
       "sources": [
@@ -5366,8 +5176,8 @@
     },
     "synth/testPattern": {
       "definition": {
-        "path": "shaders/effects/synth/testPattern/definition.js",
-        "sha256": "35a71f6a1b68e521a1597635a7a44f51d9db298476558c6349b1ef8e03d5dbe4",
+        "path": "shaders/effects/synth/testPattern/definition.json",
+        "sha256": "201767a1b4e2550de3304c6a7398769e67b027f35ba47f19dd8a44c13ff15017",
         "methods": []
       },
       "sources": [
@@ -5392,8 +5202,8 @@
     },
     "synth3d/cell3d": {
       "definition": {
-        "path": "shaders/effects/synth3d/cell3d/definition.js",
-        "sha256": "05a2636b6a6fc3cd838a94ca46a805a8bcecada88059cddd784246941baf7788",
+        "path": "shaders/effects/synth3d/cell3d/definition.json",
+        "sha256": "c83376ac5e649e00c68af8fe39aa4775ea12983d05ad592bcc5293b17ae5a58f",
         "methods": []
       },
       "sources": [
@@ -5418,8 +5228,8 @@
     },
     "synth3d/cellularAutomata3d": {
       "definition": {
-        "path": "shaders/effects/synth3d/cellularAutomata3d/definition.js",
-        "sha256": "e675ad8e2c76e42b9a4c1b1891f5fbc6065958caec416015245dd64159c9459f",
+        "path": "shaders/effects/synth3d/cellularAutomata3d/definition.json",
+        "sha256": "390f9249043f1d70f81dc00f21aea6528e99dbee891e6caeef7e04da1d86c0bf",
         "methods": []
       },
       "sources": [
@@ -5444,8 +5254,8 @@
     },
     "synth3d/flythrough3d": {
       "definition": {
-        "path": "shaders/effects/synth3d/flythrough3d/definition.js",
-        "sha256": "5f782878261515184d1bfe4de3b970ce268d792a2929d329bebec098a5152de2",
+        "path": "shaders/effects/synth3d/flythrough3d/definition.json",
+        "sha256": "a072bb45f51e62a1364fb9bc7ea8285e9e9ade265a67107e9bd56497f064296a",
         "methods": []
       },
       "sources": [
@@ -5470,8 +5280,8 @@
     },
     "synth3d/fractal3d": {
       "definition": {
-        "path": "shaders/effects/synth3d/fractal3d/definition.js",
-        "sha256": "a28c5a76d86955537f61e887669891bb31da4cd55224852d8bded968e9e437eb",
+        "path": "shaders/effects/synth3d/fractal3d/definition.json",
+        "sha256": "15de6164c57aeeeb595033158b332af269d3f7d597b25caee090437827c1e673",
         "methods": []
       },
       "sources": [
@@ -5496,8 +5306,8 @@
     },
     "synth3d/heightmap3d": {
       "definition": {
-        "path": "shaders/effects/synth3d/heightmap3d/definition.js",
-        "sha256": "2720f1d086cb041bdb744ff31b25fac6bc6af376d90992594fd67e57c91e6fa8",
+        "path": "shaders/effects/synth3d/heightmap3d/definition.json",
+        "sha256": "5023c836afc81ace26b851280909b5c55caea59621806b24c9605f0def8b78f6",
         "methods": []
       },
       "sources": [
@@ -5522,8 +5332,8 @@
     },
     "synth3d/noise3d": {
       "definition": {
-        "path": "shaders/effects/synth3d/noise3d/definition.js",
-        "sha256": "669f0bcae5595251fe8679810a6b051af36b5790417ff2b9ebf3b4f9e750497f",
+        "path": "shaders/effects/synth3d/noise3d/definition.json",
+        "sha256": "7e8416c8dd74de4c5adff57bcaeaaf8411cf4e2a2d797ed4c8bac870c4efc3d0",
         "methods": []
       },
       "sources": [
@@ -5548,8 +5358,8 @@
     },
     "synth3d/reactionDiffusion3d": {
       "definition": {
-        "path": "shaders/effects/synth3d/reactionDiffusion3d/definition.js",
-        "sha256": "94a812290d2310b8af85859e322a9289b1b52b3959c92eb16a6e9a29d25cabd8",
+        "path": "shaders/effects/synth3d/reactionDiffusion3d/definition.json",
+        "sha256": "f5ef14f131e9749fcf8d68f84ebb043df0da983bdbcbcf78f2453122649b7228",
         "methods": []
       },
       "sources": [
@@ -5574,8 +5384,8 @@
     },
     "synth3d/shape3d": {
       "definition": {
-        "path": "shaders/effects/synth3d/shape3d/definition.js",
-        "sha256": "04140df7822cac5df2dcff086bc32bfd854127320b1fd461d83ef8a91e929c02",
+        "path": "shaders/effects/synth3d/shape3d/definition.json",
+        "sha256": "16ba11e283519b9575b8f381ef478d13fc1ca1bbbbfa2cbccf3a6bcfe11ef963",
         "methods": []
       },
       "sources": [
@@ -5676,46 +5486,11 @@
       "sha256": "ce0bc2e032849d863ddb733297367cd8c640c32caccad09000ac8199e23e18d5"
     },
     {
-      "path": "shaders/effects/classicNoisedeck/caustic/glsl/caustic.glsl",
-      "effect": "classicNoisedeck/caustic",
-      "extension": "glsl",
-      "bytes": 15637,
-      "sha256": "601d01e7ba6b3a9d97c760c14401541d6d37e03826a83bd3c492491a7abba5d0"
-    },
-    {
-      "path": "shaders/effects/classicNoisedeck/cellNoise/glsl/cellNoise.glsl",
-      "effect": "classicNoisedeck/cellNoise",
-      "extension": "glsl",
-      "bytes": 9635,
-      "sha256": "bd71605f96541f445e435ca5f65d5b80c5ee7b1e29b136cea4a63ec30431e651"
-    },
-    {
-      "path": "shaders/effects/classicNoisedeck/cellRefract/glsl/cellRefract.glsl",
-      "effect": "classicNoisedeck/cellRefract",
-      "extension": "glsl",
-      "bytes": 13642,
-      "sha256": "ada20a78762ccfa36b83995b7020f37e434e23da20650027ffa1784a8344430b"
-    },
-    {
-      "path": "shaders/effects/classicNoisedeck/coalesce/glsl/coalesce.glsl",
-      "effect": "classicNoisedeck/coalesce",
-      "extension": "glsl",
-      "bytes": 9885,
-      "sha256": "8141548c1de6aa0da2dccf4599c2a1bf29a26321c837fa4802103014587a919b"
-    },
-    {
       "path": "shaders/effects/classicNoisedeck/colorLab/glsl/colorLab.glsl",
       "effect": "classicNoisedeck/colorLab",
       "extension": "glsl",
       "bytes": 9199,
       "sha256": "8fb3a991281479e65376151223e52e23ea7b7301c391788feca855a66ceabdcc"
-    },
-    {
-      "path": "shaders/effects/classicNoisedeck/composite/glsl/composite.glsl",
-      "effect": "classicNoisedeck/composite",
-      "extension": "glsl",
-      "bytes": 6043,
-      "sha256": "b6ff5bd8b3b0f98499f91b8a9ec679b88e08a123f9662157801543429bdd4a79"
     },
     {
       "path": "shaders/effects/classicNoisedeck/effects/glsl/effects.glsl",
@@ -5739,46 +5514,11 @@
       "sha256": "4bb633e963eed011c4724d9b18470baed3ac474eadce98e06288ace5c382846a"
     },
     {
-      "path": "shaders/effects/classicNoisedeck/kaleido/glsl/kaleido.glsl",
-      "effect": "classicNoisedeck/kaleido",
-      "extension": "glsl",
-      "bytes": 27493,
-      "sha256": "2cf9e5528e3b19debec7e9761afbcf0f47452a124dd4bef74b907b2ee67f9642"
-    },
-    {
       "path": "shaders/effects/classicNoisedeck/lensDistortion/glsl/lensDistortion.glsl",
       "effect": "classicNoisedeck/lensDistortion",
       "extension": "glsl",
       "bytes": 8192,
       "sha256": "925f4150c4029d13c35de55203d58cb91d8a1f9abfb8146fbb40dcf7cfc1b402"
-    },
-    {
-      "path": "shaders/effects/classicNoisedeck/moodscape/glsl/moodscape.glsl",
-      "effect": "classicNoisedeck/moodscape",
-      "extension": "glsl",
-      "bytes": 19551,
-      "sha256": "c93cc8744c2368446fe6214a80cdc9e6fd8b36b1dee89f511812c7ba2f0145dc"
-    },
-    {
-      "path": "shaders/effects/classicNoisedeck/noise/glsl/noise.glsl",
-      "effect": "classicNoisedeck/noise",
-      "extension": "glsl",
-      "bytes": 32519,
-      "sha256": "276b5ca70973c57057adb389d8cb49946a0bdedb4486ffafbaa8e8e876d14a9a"
-    },
-    {
-      "path": "shaders/effects/classicNoisedeck/noise3d/glsl/noise3d.glsl",
-      "effect": "classicNoisedeck/noise3d",
-      "extension": "glsl",
-      "bytes": 19646,
-      "sha256": "ad1bbcfe511216aadec7d0bfbf53e1b1317a333bcc0d31cd29203c6a73b83cd3"
-    },
-    {
-      "path": "shaders/effects/classicNoisedeck/refract/glsl/refract.glsl",
-      "effect": "classicNoisedeck/refract",
-      "extension": "glsl",
-      "bytes": 7973,
-      "sha256": "d9675b5de9c329aa619f4ef68129611faac8cbe515b6e80aa8528c593a49cfa2"
     },
     {
       "path": "shaders/effects/classicNoisedeck/shapeMixer/glsl/shapeMixer.glsl",
@@ -5788,25 +5528,11 @@
       "sha256": "ae511c7398c65a9a8b5adc09d00efda254184da5636abea143685a92363e1a7c"
     },
     {
-      "path": "shaders/effects/classicNoisedeck/shapes/glsl/shapes.glsl",
-      "effect": "classicNoisedeck/shapes",
-      "extension": "glsl",
-      "bytes": 21215,
-      "sha256": "a9885b0ceeb5d73bf5c851775d28f9d948fb0521bbc6b42d2b4afc206f5ec7e5"
-    },
-    {
       "path": "shaders/effects/classicNoisedeck/shapes3d/glsl/shapes3d.glsl",
       "effect": "classicNoisedeck/shapes3d",
       "extension": "glsl",
       "bytes": 16075,
       "sha256": "e17550180972bf97883c33eb4b280bfb3456d9212162c91e76cc8befbae941dc"
-    },
-    {
-      "path": "shaders/effects/classicNoisedeck/splat/glsl/splat.glsl",
-      "effect": "classicNoisedeck/splat",
-      "extension": "glsl",
-      "bytes": 5138,
-      "sha256": "5e334703ddad3c16700adf20d2f1515303a5bef92a5b87bed92ff1a9928cfbf7"
     },
     {
       "path": "shaders/effects/filter/_shared/glsl/overlayBlend.glsl",
@@ -5884,6 +5610,13 @@
       "extension": "glsl",
       "bytes": 2010,
       "sha256": "9c2848c92bd0f3e2de76fd065ac8fc55086cb7d209ce09ac4ba6488acda4630e"
+    },
+    {
+      "path": "shaders/effects/filter/cellRefract/glsl/cellRefract.glsl",
+      "effect": "filter/cellRefract",
+      "extension": "glsl",
+      "bytes": 13424,
+      "sha256": "4e88b245fa7de60ebe5a2731d3c739ec21e127b0f67fb1b67e6f24c4a2e76b2f"
     },
     {
       "path": "shaders/effects/filter/channel/glsl/channel.glsl",
@@ -6047,11 +5780,11 @@
       "sha256": "047cbf124875f9d146c41c24f58081e19fb78b7d8c5cf4887e4255ea5bb43ca3"
     },
     {
-      "path": "shaders/effects/filter/fibers/glsl/fibersBlend.glsl",
+      "path": "shaders/effects/filter/fibers/glsl/fibers.glsl",
       "effect": "filter/fibers",
       "extension": "glsl",
-      "bytes": 430,
-      "sha256": "3c541fbfa45fa98cbfd67c2c7c8a91e4167867a3935681163260733c19cb7575"
+      "bytes": 2730,
+      "sha256": "aede248de0ba0eed115e0f25f6146d40cf30ac7614a087f4083cd0f9e0ff407a"
     },
     {
       "path": "shaders/effects/filter/flipMirror/glsl/flipMirror.glsl",
@@ -6078,8 +5811,8 @@
       "path": "shaders/effects/filter/glyphMap/glsl/glyphMap.glsl",
       "effect": "filter/glyphMap",
       "extension": "glsl",
-      "bytes": 8145,
-      "sha256": "dc0af9a6a6fb4d0cd62ea25c4508a714a36a1dc66923f5578d91ac190d9f4dd6"
+      "bytes": 8360,
+      "sha256": "50e99c4edb5f3668154ddb507e8421d91975fe3a51741e0411c14f0ab3c9ff6d"
     },
     {
       "path": "shaders/effects/filter/grade/glsl/creative.glsl",
@@ -6141,8 +5874,8 @@
       "path": "shaders/effects/filter/halftone/glsl/halftone.glsl",
       "effect": "filter/halftone",
       "extension": "glsl",
-      "bytes": 8440,
-      "sha256": "063ddb13f5fffc6f957d4be0a60b0408ff706d6111fd4e3ba52582f7507c7ad7"
+      "bytes": 9272,
+      "sha256": "e0fcfa999aac18cacf4053027dda0121e7cd6df7eb44a095f368ee4825efa369"
     },
     {
       "path": "shaders/effects/filter/hatch/glsl/hatch.glsl",
@@ -6185,6 +5918,13 @@
       "extension": "glsl",
       "bytes": 736,
       "sha256": "a18fa342ca8507983495ff5eeaaa7704f227b58d476cf413476b230cbd5d6de4"
+    },
+    {
+      "path": "shaders/effects/filter/kaleido/glsl/kaleido.glsl",
+      "effect": "filter/kaleido",
+      "extension": "glsl",
+      "bytes": 26623,
+      "sha256": "36479ec59c6869fcdfeb7284fde57988e4b1e111866b3108c410ee96af5bf547"
     },
     {
       "path": "shaders/effects/filter/lens/glsl/lens.glsl",
@@ -6372,8 +6112,8 @@
       "path": "shaders/effects/filter/patchwork/glsl/patchwork.glsl",
       "effect": "filter/patchwork",
       "extension": "glsl",
-      "bytes": 10534,
-      "sha256": "39e866a841c98d5c716ab853b23bc9dea919585f135e5010d264d2bb3a04b53e"
+      "bytes": 10762,
+      "sha256": "63f751521f555c388edcdbaed74597ca00d3cd04b78b8982a8c68135109a2c1f"
     },
     {
       "path": "shaders/effects/filter/photocopy/glsl/pcBlurH.glsl",
@@ -6502,6 +6242,13 @@
       "sha256": "3461a6b0ec3d47f4be1d06ae3ecfbacdb98836a8424bb0ed7f3d3c67af3173d9"
     },
     {
+      "path": "shaders/effects/filter/refract/glsl/refract.glsl",
+      "effect": "filter/refract",
+      "extension": "glsl",
+      "bytes": 7973,
+      "sha256": "d9675b5de9c329aa619f4ef68129611faac8cbe515b6e80aa8528c593a49cfa2"
+    },
+    {
       "path": "shaders/effects/filter/reindex/glsl/nmReindexApply.glsl",
       "effect": "filter/reindex",
       "extension": "glsl",
@@ -6600,11 +6347,11 @@
       "sha256": "124931637680f4f1fd9eed63bd0b63bf961204c5667236c9a67ce1b24ab0e602"
     },
     {
-      "path": "shaders/effects/filter/scratches/glsl/scratchesBlend.glsl",
+      "path": "shaders/effects/filter/scratches/glsl/scratches.glsl",
       "effect": "filter/scratches",
       "extension": "glsl",
-      "bytes": 504,
-      "sha256": "db76fc1b477acfa7e9a2d22ca532a9d29ed4034ec695d4f4b75ed8741ce63c63"
+      "bytes": 1831,
+      "sha256": "bfafcbc849285c592f40773eaa9c3108b172c8c565e3fd0df63b130a9ddb629b"
     },
     {
       "path": "shaders/effects/filter/scroll/glsl/scroll.glsl",
@@ -6747,11 +6494,11 @@
       "sha256": "84755c2b6b2bf86a9c0b73a1faceda9b9bbb5fbf7d7a0570e91e2caf979f52a6"
     },
     {
-      "path": "shaders/effects/filter/strayHair/glsl/strayHairBlend.glsl",
+      "path": "shaders/effects/filter/strayHair/glsl/strayHair.glsl",
       "effect": "filter/strayHair",
       "extension": "glsl",
-      "bytes": 682,
-      "sha256": "bacff9ec121ac6e28d377702145eb14cdd8dfa2cbfc4ec9ba89765f658b1345c"
+      "bytes": 1980,
+      "sha256": "655deb2cc6000cd4156a22ea58e9156badaf87949ba2b8b2dd6bc58f961d942f"
     },
     {
       "path": "shaders/effects/filter/strokes/glsl/stkPost.glsl",
@@ -7055,6 +6802,20 @@
       "sha256": "6332e5524f694f9fd85a70d15d462019b530c5d2eb99d80daceb7da16db4c735"
     },
     {
+      "path": "shaders/effects/mixer/coalesce/glsl/coalesce.glsl",
+      "effect": "mixer/coalesce",
+      "extension": "glsl",
+      "bytes": 9885,
+      "sha256": "8141548c1de6aa0da2dccf4599c2a1bf29a26321c837fa4802103014587a919b"
+    },
+    {
+      "path": "shaders/effects/mixer/composite/glsl/composite.glsl",
+      "effect": "mixer/composite",
+      "extension": "glsl",
+      "bytes": 6043,
+      "sha256": "b6ff5bd8b3b0f98499f91b8a9ec679b88e08a123f9662157801543429bdd4a79"
+    },
+    {
       "path": "shaders/effects/mixer/distortion/glsl/distortion.glsl",
       "effect": "mixer/distortion",
       "extension": "glsl",
@@ -7156,8 +6917,8 @@
       "path": "shaders/effects/points/dla/glsl/agent.glsl",
       "effect": "points/dla",
       "extension": "glsl",
-      "bytes": 7791,
-      "sha256": "cae55bc611428b4e6938a79814898c8bda2a3af19b303502ec5b77f5479b88f9"
+      "bytes": 7487,
+      "sha256": "6086b8558481afd20c20a262c525a81643e062dab622c80ef4695dfe2db84063"
     },
     {
       "path": "shaders/effects/points/dla/glsl/copyGrid.glsl",
@@ -7198,8 +6959,8 @@
       "path": "shaders/effects/points/flock/glsl/agent.glsl",
       "effect": "points/flock",
       "extension": "glsl",
-      "bytes": 11303,
-      "sha256": "3be70196fe1ffee473c7352e5a13d600f507a1bb6f6005622d1c1d03f8b6c156"
+      "bytes": 10910,
+      "sha256": "6f76ac69b3d08dd44b649976fb9af4ca4dc8900f0afbe0d1009235ed740a33bc"
     },
     {
       "path": "shaders/effects/points/flock/glsl/passthrough.glsl",
@@ -7212,8 +6973,8 @@
       "path": "shaders/effects/points/flow/glsl/agent.glsl",
       "effect": "points/flow",
       "extension": "glsl",
-      "bytes": 7515,
-      "sha256": "f8149c037daa3172ccafdb0ffcadbebad3a5fd7d3b9fa1112861518cddfede06"
+      "bytes": 7193,
+      "sha256": "aad6cd922fcccc6db3411925fdeec014b91c631402fc3e66daf0f5a33bea1f24"
     },
     {
       "path": "shaders/effects/points/flow/glsl/passthrough.glsl",
@@ -7226,8 +6987,8 @@
       "path": "shaders/effects/points/heightGrid/glsl/agent.glsl",
       "effect": "points/heightGrid",
       "extension": "glsl",
-      "bytes": 1607,
-      "sha256": "1a026b7c2f347e7d41e58d81b1674b000d73bd77be1d983e4b58ee8a89be248a"
+      "bytes": 2005,
+      "sha256": "800875cbd1b174a52f4bffa1ad513ef4eb9bba334d1363007435381fc51a9db2"
     },
     {
       "path": "shaders/effects/points/heightGrid/glsl/passthrough.glsl",
@@ -7240,8 +7001,8 @@
       "path": "shaders/effects/points/hydraulic/glsl/agent.glsl",
       "effect": "points/hydraulic",
       "extension": "glsl",
-      "bytes": 7967,
-      "sha256": "02bff511e46a3e32cfd7d2aa0c8d49d24a9590441c8900379241ba210a06a0fc"
+      "bytes": 7643,
+      "sha256": "2385a6f6cd1a235a8db96f7b933394c9beaf089b300956943883dcc90a6a83c4"
     },
     {
       "path": "shaders/effects/points/hydraulic/glsl/passthrough.glsl",
@@ -7254,8 +7015,8 @@
       "path": "shaders/effects/points/lenia/glsl/agentField.glsl",
       "effect": "points/lenia",
       "extension": "glsl",
-      "bytes": 5099,
-      "sha256": "b5f996e1d84485c4726801aed539690cd242529a81d2101f98cb8ef2ccc56d87"
+      "bytes": 4717,
+      "sha256": "10216b6e848e062392edf02f2b7bafbfdbbce53f588eff37d1f7e29a35c0108b"
     },
     {
       "path": "shaders/effects/points/lenia/glsl/clear.glsl",
@@ -7296,8 +7057,15 @@
       "path": "shaders/effects/points/life/glsl/agent.glsl",
       "effect": "points/life",
       "extension": "glsl",
-      "bytes": 9685,
-      "sha256": "60421e21ac31334ab7fa23c20d8dedd97a8285580ea85a110b5a347a44adca1e"
+      "bytes": 9702,
+      "sha256": "15c2644701f71406c91391b8a8e39ff1cf562a656aadf169c80942c9a23f3dab"
+    },
+    {
+      "path": "shaders/effects/points/life/glsl/baseColor.glsl",
+      "effect": "points/life",
+      "extension": "glsl",
+      "bytes": 1116,
+      "sha256": "501445a4b01d1d905fd8e6a9c8b64a355957887792a13f044a02de6da4e22e60"
     },
     {
       "path": "shaders/effects/points/life/glsl/matrix.glsl",
@@ -7317,8 +7085,8 @@
       "path": "shaders/effects/points/physarum/glsl/agent.glsl",
       "effect": "points/physarum",
       "extension": "glsl",
-      "bytes": 6510,
-      "sha256": "a9b21cee808cf70e7d29d05f27bdf9bd598ef1f5ac8dae492e6541cf21456e2f"
+      "bytes": 6206,
+      "sha256": "73538a96778bca8c82a82e21ba891d7d04cea737e7f8b1f3c91b8a725eeb8dec"
     },
     {
       "path": "shaders/effects/points/physarum/glsl/deposit.frag",
@@ -7352,8 +7120,8 @@
       "path": "shaders/effects/points/physical/glsl/agent.glsl",
       "effect": "points/physical",
       "extension": "glsl",
-      "bytes": 5690,
-      "sha256": "06f3afef8efeaba67f1babf129ee107b06e860ec8458e270ce404fc770b46615"
+      "bytes": 5427,
+      "sha256": "ce1e165d97c42ea0d455214fadc6101a80c6c72a4e3aa9e8e0214ad68428b1f2"
     },
     {
       "path": "shaders/effects/points/physical/glsl/passthrough.glsl",
@@ -7394,15 +7162,15 @@
       "path": "shaders/effects/render/meshRender/glsl/render.frag",
       "effect": "render/meshRender",
       "extension": "frag",
-      "bytes": 2047,
-      "sha256": "b39386c2cb0877e2381fd04c8fc9cb6e51f7126801f91faac11fb75e54d6c873"
+      "bytes": 2305,
+      "sha256": "38fbad500bdb2d7f78bb29185ab22a19f895b5bb28c8984db666a420efc3b39c"
     },
     {
       "path": "shaders/effects/render/meshRender/glsl/render.vert",
       "effect": "render/meshRender",
       "extension": "vert",
-      "bytes": 2998,
-      "sha256": "a4baf8432c78f411ba28782c3f1276aa08c7448a4e748ce864a1c9178d34ddb9"
+      "bytes": 3985,
+      "sha256": "eee8c7eb141d7934acfed84cf81bf3d56a1f6a6631f835c72ee27f7135a586ab"
     },
     {
       "path": "shaders/effects/render/pointsBillboardRender/glsl/blend.glsl",
@@ -7436,15 +7204,15 @@
       "path": "shaders/effects/render/pointsBillboardRender/glsl/deposit.vert",
       "effect": "render/pointsBillboardRender",
       "extension": "vert",
-      "bytes": 8564,
-      "sha256": "77e027d2917305a9955c58d321e02b57c3d70b2a01de17458a22b5bf6a9688cf"
+      "bytes": 10014,
+      "sha256": "45ef306f3fcb7dce20e3c31157a1096169fef10b35ea65fb830655592ff8ede3"
     },
     {
       "path": "shaders/effects/render/pointsBillboardRender/glsl/depthKeys.glsl",
       "effect": "render/pointsBillboardRender",
       "extension": "glsl",
-      "bytes": 1161,
-      "sha256": "70435ced4eaad1f78853ff17996a72d3b212330f3c95dc32503221f061f44fa9"
+      "bytes": 1670,
+      "sha256": "1b502635b3035566ef85892e01ffbe0c2e1afcaa9145e31688653d4439898ca1"
     },
     {
       "path": "shaders/effects/render/pointsBillboardRender/glsl/depthMerge.glsl",
@@ -7478,8 +7246,8 @@
       "path": "shaders/effects/render/pointsEmit/glsl/init.glsl",
       "effect": "render/pointsEmit",
       "extension": "glsl",
-      "bytes": 5236,
-      "sha256": "cd266c795b298b372f077e6aeb6f862c75a0970999fba2f87c4462b322592402"
+      "bytes": 5770,
+      "sha256": "0f30e7db083b84345f464934d858a6b99806c386da8f4219b54ab16ab41fb864"
     },
     {
       "path": "shaders/effects/render/pointsEmit/glsl/passthrough.glsl",
@@ -7513,8 +7281,8 @@
       "path": "shaders/effects/render/pointsRender/glsl/deposit.vert",
       "effect": "render/pointsRender",
       "extension": "vert",
-      "bytes": 4227,
-      "sha256": "ab122602e94199971cc41d028a9bbd12c07e50e1e34476575d3a86bf79a1fe19"
+      "bytes": 4704,
+      "sha256": "b9165d07e404760fc022156da7a8d735f6e753a6674d7fe4658d0680aea798c6"
     },
     {
       "path": "shaders/effects/render/pointsRender/glsl/diffuse.glsl",
@@ -7548,15 +7316,15 @@
       "path": "shaders/effects/render/renderLandscape3d/glsl/landscape.glsl",
       "effect": "render/renderLandscape3d",
       "extension": "glsl",
-      "bytes": 14915,
-      "sha256": "179f6394c13db68de0b2c0f07551c7a661380b7335421c36c4a3389792ac5f43"
+      "bytes": 16888,
+      "sha256": "fcddc7f09299f53715432bae73e861066e3ac55eed5c1aeea258692ae9a9ca41"
     },
     {
       "path": "shaders/effects/render/renderLit3d/glsl/renderLit3d.glsl",
       "effect": "render/renderLit3d",
       "extension": "glsl",
-      "bytes": 12414,
-      "sha256": "8129bf08ffef71df58ac24dd5838795c173b9744765f807c36c3fd845e2f4f93"
+      "bytes": 14855,
+      "sha256": "d828f2e4d40ebbf9bcbc8acf3b1492e4748aeb125ddf37a7fb18d89d36be8110"
     },
     {
       "path": "shaders/effects/synth/bitwise/glsl/bitwise.glsl",
@@ -7702,22 +7470,22 @@
       "path": "shaders/effects/synth/navierStokes/glsl/nsSplat.glsl",
       "effect": "synth/navierStokes",
       "extension": "glsl",
-      "bytes": 3251,
-      "sha256": "c3e88bac9c8afa8ed31baec34756db36ad30dd0e73588b35ffc320cba36d3f37"
+      "bytes": 3105,
+      "sha256": "72bdddc9c37dcbeb89bff41c029fd7a282c922e8f8a18bc8070140d92198dc6a"
     },
     {
       "path": "shaders/effects/synth/newton/glsl/newton.glsl",
       "effect": "synth/newton",
       "extension": "glsl",
-      "bytes": 10325,
-      "sha256": "603090e299ccb08fd4db4bf54a2aa6668ed81be971a84a8b679c7f560e5c27ac"
+      "bytes": 10819,
+      "sha256": "24c36d8b0c48ed525678d6c653f98e90aae8f2b0ba14b6d4b3d30223c90eb8fd"
     },
     {
       "path": "shaders/effects/synth/noise/glsl/noise.glsl",
       "effect": "synth/noise",
       "extension": "glsl",
-      "bytes": 18200,
-      "sha256": "607378cb929b309b826bca05580769c18e93000faa7afdc69d9b7d57dff6fb7e"
+      "bytes": 21871,
+      "sha256": "2703bd48e6beac565f973b5bb2569c53bf5dacaa26febe19efed2198b500f12d"
     },
     {
       "path": "shaders/effects/synth/osc2d/glsl/osc2d.glsl",
@@ -7886,6 +7654,13 @@
       "extension": "glsl",
       "bytes": 6508,
       "sha256": "53b240191c2f0d2e61b5dacecb532ecd3b8aad3973bbf8e38d8712073d50d14f"
+    },
+    {
+      "path": "shaders/shared/hash.glsl",
+      "effect": null,
+      "extension": "glsl",
+      "bytes": 1626,
+      "sha256": "ff344cac9fb57908e667a62217cdff5ec99dc0643641a5b1cf08877a7a2236a9"
     }
   ]
 }

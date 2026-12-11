@@ -1,0 +1,7 @@
+local json=require('noisemaker.json')
+local input=assert(io.open(assert(os.getenv('NM_RANDOM_INPUT')),'rb'))
+local cases=json.decode(input:read('*a'));input:close()
+local results=require('tests.compiler.f_randomize')(cases)
+local output=assert(io.open(assert(os.getenv('NM_RANDOM_OUTPUT')),'wb'))
+output:write(json.encode(results));output:close()
+print('random differential runner: '..#results..' cases')

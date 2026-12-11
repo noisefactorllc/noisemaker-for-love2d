@@ -22,11 +22,25 @@ variant('invalid-globals',d=>d.globals='bad')
 variant('unknown-global-type',d=>d.globals.gain.type='quaternion')
 variant('global-default',d=>d.globals.gain.default='bad')
 variant('global-min',d=>d.globals.gain.min='bad')
+variant('scalar-array-bound',d=>d.globals.gain.min=[0])
+for(const [name,field,value] of [
+  ['int-min-fractional','min',0.5],
+  ['int-max-fractional','max',2.5],
+  ['int-min-precision','min',-16777216],
+  ['int-max-precision','max',16777216],
+])variant(name,d=>{Object.assign(d.globals.gain,{type:'int',default:1,min:0,max:2});d.globals.gain[field]=value})
+variant('int-default-precision',d=>{Object.assign(d.globals.gain,{type:'int',default:16777216});delete d.globals.gain.min;delete d.globals.gain.max})
+variant('int-exact-boundary',d=>Object.assign(d.globals.gain,{type:'int',default:1,min:-16777215,max:16777215}))
+for(const [name,value] of [
+  ['int-step-zero',0],['int-step-negative',-1],['int-step-fractional',0.5],
+  ['int-step-precision',16777216],['int-step-positive',1],['int-step-exact-boundary',16777215],
+])variant(name,d=>Object.assign(d.globals.gain,{type:'int',default:1,min:0,max:2,step:value}))
 variant('global-range',d=>d.globals.gain.min=2)
 variant('global-choices',d=>d.globals.gain.choices={one:1,two:2})
 variant('global-ui',d=>d.globals.gain.ui={label:'Gain',control:'slider',surprise:true})
 variant('global-ui-enabled',d=>d.globals.gain.ui={enabledBy:'missing'})
 variant('global-unknown',d=>d.globals.gain.unexpected=2)
+for(const value of [true,false,1,'true',null])variant(`inherits-seed-${JSON.stringify(value)}`,d=>d.globals.gain.inheritsSeed=value)
 variant('global-alias',d=>d.paramAliases={old:'missing'})
 variant('unknown-pass-field',d=>d.passes[0].nonsense=true)
 variant('pass-program',d=>delete d.passes[0].program)
@@ -40,6 +54,15 @@ variant('pass-sampler',d=>d.passes[0].samplerTypes={src:'bad'})
 variant('pass-viewport',d=>d.passes[0].viewport={width:{param:'x',power:'bad'}})
 variant('texture-format',d=>d.textures={state:{format:'bad'}})
 variant('texture-dimension',d=>d.textures={state:{width:{scale:'bad',clamp:{min:'bad'}}}})
+for(const value of [0,-1]) {
+  variant(`texture-scale-${value}`,d=>d.textures={state:{width:{scale:value}}})
+  variant(`texture-clamp-min-${value}`,d=>d.textures={state:{width:{scale:1,clamp:{min:value}}}})
+  variant(`texture-clamp-max-${value}`,d=>d.textures={state:{width:{scale:1,clamp:{max:value}}}})
+  variant(`texture-screen-default-${value}`,d=>d.textures={state:{width:{screenDivide:'gain',default:value}}})
+}
+variant('texture-clamp-reversed',d=>d.textures={state:{width:{scale:1,clamp:{min:2,max:1}}}})
+variant('texture-clamp-unknown',d=>d.textures={state:{width:{scale:1,clamp:{extra:1}}}})
+variant('texture-scale-positive',d=>d.textures={state:{width:{scale:0.5,clamp:{min:1,max:1024}}}})
 variant('texture-mipmap',d=>d.textures3d={volume:{mipmaps:true}})
 variant('shader-map',d=>d.shaders.main='bad')
 variant('layout-entry',d=>d.uniformLayout={gain:{slot:0,components:'wx'}})

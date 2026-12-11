@@ -1,6 +1,9 @@
 local registry = require('noisemaker.catalog.registry')
 local values = require('noisemaker.compiler.values')
 local discreteInt = require('noisemaker.compiler.discrete_int')
+local draws = require('noisemaker.compiler.draws')
+local randomize = require('noisemaker.compiler.randomize')
+local drawKeys = require('noisemaker.compiler.draw_keys')
 local M = {}
 
 local NULL = values.NULL
@@ -9,7 +12,8 @@ local messages = {
   S003 = 'Variable used before assignment', S004 = 'Cannot assign null or undefined',
   S005 = 'Illegal chain structure', S006 = 'Starter chain missing write() call',
   S007 = 'Deprecated parameter alias', S008 = 'Deprecated effect', S009 = 'Too many positional arguments',
-  S010 = 'Duplicate element id', S011 = 'Duplicate element id in let', S016 = 'Invalid integer parameter value'
+  S010 = 'Duplicate element id', S011 = 'Duplicate element id in let',
+  S012 = 'Invalid random call', S013 = 'Random call not allowed here', S014 = 'Key name taken by an _id', S016 = 'Invalid integer parameter value'
 }
 -- Hard removal date that upstream paramAliases.js states for all parameter aliases.
 local ALIAS_EOL_DATE = '2028-06-01'
@@ -101,8 +105,8 @@ local function resolveCallAlias(call, symbols, resolveName)
   end
   if saved.type == 'Call' then
     local hasBoundKeyword = false
-    for key in pairs(saved.kwargs or {}) do if key ~= '_skip' and key ~= '_id' then hasBoundKeyword = true end end
-    call.colorSplatLimit = hasBoundKeyword and (saved.colorSplatLimit or #(saved.args or {})) or math.huge
+    for key in pairs(saved.kwargs or {}) do if key ~= '_skip' and key ~= '_id' and key ~= '_seed' and key ~= '_drawOp' then hasBoundKeyword = true end end
+    call.colorSplatLimit = hasBoundKeyword and (saved.colorSplatLimit or #(saved.args or {})) or nil
     call.loc = call.loc or saved.loc
     call.name = saved.name
     local args = arraycopy(saved.args)
@@ -112,6 +116,9 @@ local function resolveCallAlias(call, symbols, resolveName)
     for key, value in pairs(call.kwargs or {}) do kwargs[key] = value end
     call.kwargs = kwargs
     if not call.namespace and saved.namespace then call.namespace = copy(saved.namespace) end
+    call.positionalsByIndex = true
+    call._letCallName=call.name
+    for _,key in ipairs({'_letKey','_letScope','_letBody','_letOccurrence','_letName','_letCounted'}) do call[key]=saved[key] end
     return call, true
   end
   return call, false
@@ -209,6 +216,10 @@ local function clamp(value, def)
   return value
 end
 
+local function finiteNumber(value)
+  return type(value)=='number' and value==value and value~=math.huge and value~=-math.huge
+end
+
 local function enumValue(path, symbols)
   if type(path) == 'string' then
     local parts = {}
@@ -242,9 +253,18 @@ local function resolveArg(node, def, effectName, symbols, diagnostic)
   node = substituteSymbol(node, symbols, diagnostic)
   if node and node.type == 'ArrayLiteral' then
     local result = {}
+    local nonFinite=false
     for _, element in ipairs(node.elements or {}) do
-      if element.type == 'Number' then result[#result+1] = element.value
+      if element.type == 'Number' then
+        if not finiteNumber(element.value) then
+          diagnostic('S002',element,"Argument out of range for '" .. def.name .. "' in " .. effectName .. '() (got ' .. values.toJSString(element.value) .. ', requires a finite number)')
+          nonFinite=true
+        else result[#result+1] = element.value end
       else diagnostic('S002', element, "Array element must be a number for '" .. def.name .. "' in " .. effectName .. '()'); result[#result+1] = 0 end
+    end
+    if nonFinite then
+      if def.default~=nil then return copy(def.default) end
+      return def.type=='vec3' and {0,0,0} or def.type=='vec4' and {0,0,0,1} or nil
     end
     return result, 'array'
   end
@@ -269,17 +289,21 @@ local function resolveArg(node, def, effectName, symbols, diagnostic)
     if node then diagnostic('S001', node, 'Invalid ' .. kind .. " reference '" .. tostring(name) .. "' for '" .. def.name .. "'") end
     return def.default and {kind=prefix,name=def.default} or NULL
   end
-  if node and node.type == 'Call' and #(node.args or {}) == (node.name == 'vec2' and 2 or 4) and (
+  if node and node.type == 'Call' and #(node.args or {}) == (node.name == 'vec2' and 2 or node.name == 'vec3' and 3 or 4) and (
     (kind == 'vec2' and node.name == 'vec2') or
-    (kind == 'color' and node.name == 'vec4' and type(def.default) == 'table' and def.default ~= NULL and #def.default == 4)) then
-    -- vec2(x, y) on a vec2 parameter, and vec4(x, y, z, w) on a vec4 parameter, which upstream
-    -- registers as `color` with its four-component default. Any other form, including a wrong
-    -- component count, takes the branches below.
+    (kind == 'color' and (node.name == 'vec3' or node.name == 'vec4'))) then
+    -- Constructors preserve the supplied color components independently of the default.
     local result = {}
+    local nonFinite=false
     for i, element in ipairs(node.args) do
-      if element.type == 'Number' then result[i] = element.value
+      if element.type == 'Number' then
+        if not finiteNumber(element.value) then
+          diagnostic('S002',element,"Argument out of range for '" .. def.name .. "' in " .. effectName .. '() (got ' .. values.toJSString(element.value) .. ', requires a finite number)')
+          nonFinite=true
+        else result[i] = element.value end
       else diagnostic('S002',element,"Argument out of range for '" .. def.name .. "' in " .. effectName .. '()'); result[i] = 0 end
     end
+    if nonFinite then return copy(def.default or (kind=='vec2' and {0,0} or {0,0,0,1})) end
     return result
   end
   if kind == 'color' then
@@ -292,10 +316,19 @@ local function resolveArg(node, def, effectName, symbols, diagnostic)
     local size = kind == 'vec3' and 3 or 4
     if node and node.type == 'Call' and node.name == kind and #(node.args or {}) == size then
       local result = {}
+      local nonFinite=false
       for i, element in ipairs(node.args) do
-        if element.type == 'Number' then result[i] = element.value
+        if element.type == 'Number' then
+          local value=element.value
+          if not finiteNumber(value) then
+            diagnostic('S002',element,"Argument out of range for '" .. def.name .. "' in " .. effectName .. '() (got ' .. values.toJSString(value) .. ', requires a finite number)')
+            nonFinite=true
+          else result[i]=value end
+        elseif kind=='vec3' and descriptorFields[element.type] then
+          result[i]=require('noisemaker.runtime.automation').compileAST(element,function(path) return enumValue(path,symbols) end,diagnostic)
         else diagnostic('S002',element,"Argument out of range for '" .. def.name .. "' in " .. effectName .. '()'); result[i] = 0 end
       end
+      if nonFinite then return copy(def.default or (size==3 and {0,0,0} or {0,0,0,1})) end
       return result
     end
     if node and node.type == 'Color' then
@@ -390,6 +423,11 @@ local function resolveArg(node, def, effectName, symbols, diagnostic)
       if (node.type == 'Number' or node.type == 'Boolean') and node._varRef then return {_varRef=node._varRef,value=coerced.value} end
       return coerced.value
     end
+    if not finiteNumber(number) then
+      diagnostic('S002',node,"Argument out of range for '" .. def.name .. "' in " .. effectName .. '() (got ' .. values.toJSString(number) .. ', requires a finite number)')
+      if node._varRef then return {_varRef=node._varRef,value=copy(def.default)} end
+      return copy(def.default)
+    end
     local bounded = clamp(number, def)
     if bounded ~= number then diagnostic('S002',node,"Argument out of range for '" .. def.name .. "' in " .. effectName .. '() (got ' .. values.toJSString(number) .. ', clamped to ' .. values.toJSString(bounded) .. ')') end
     -- A number that a let supplied keeps its variable name, as upstream keeps it.
@@ -435,7 +473,7 @@ function M.validate(ast)
     end
     local text = message or messages[code]
     if name and not text:find(name,1,true) and not text:find("'",1,true) then text = text .. ": '" .. name .. "'" end
-    local item = {code=code,message=text,severity=(code == 'S002' or code == 'S007' or code == 'S008' or code == 'S009' or code == 'S010') and 'warning' or 'error'}
+    local item = {code=code,message=text,severity=(code == 'S002' or code == 'S007' or code == 'S008' or code == 'S010' or code == 'S014') and 'warning' or 'error'}
     item.nodeId = node and node.id or values.UNDEFINED
     if node and node.loc then item.location = {line=node.loc.line,column=node.loc.column or node.loc.col} end
     if name then item.identifier = tostring(name) end
@@ -453,8 +491,192 @@ function M.validate(ast)
     end
     return nil
   end
+  local programSeed=ast.seed and ast.seed.value or 0
+  local hasSeedDirective=ast.seed~=nil
+  local drawsAnything=hasSeedDirective
+  local keyScope,seedScopes,seedScopeOwn,valueKeys,valueAbsolute={},{},{},{},{}
+  local occurrenceCounts,letPositions,letDeclarations,letNames,randomLets={},{},{},{},{}
+  local ifCount=0
+  local partScope=""
+  local letIdOrigins,letIdUses=0,{}
+  local letKeys,reportedLetNames={},{}
+  local usePath,partStack={},{}
+  local statementIndex=0
+  local function scoped(key)return draws.joinKey(table.concat(keyScope,'/'),key) end
+  local function scopeSeed()return seedScopes[#seedScopes] or programSeed end
+  local function ownSeedScope()return seedScopeOwn[#seedScopeOwn]==true end
+  local function validOrigin(call,op)
+    local n=call.kwargs and call.kwargs._drawOp
+    if not n or n.type~='String' or n._varRef~=nil or type(n.value)~='string' then return nil end
+    local origin=require('noisemaker.compiler.string_literals').decodeJsonStringLiteralContent(n.value)
+    if drawKeys.valid(origin,op) then return origin end
+  end
+  local function occurrenceOf(call)
+    local op=resolveName(call)
+    local first=op and drawKeys.effect(validOrigin(call,op) or op)
+    return first and first~=op and first:match('[^.]+$') or call.name
+  end
+  local function nextOccurrence(name)
+    occurrenceCounts[name]=(occurrenceCounts[name] or 0)+1
+    return name..'_'..occurrenceCounts[name]
+  end
+  local function visit(node,fn)
+    if type(node)~='table' or node==NULL or node==values.UNDEFINED then return end
+    fn(node)
+    for _,key in ipairs(values.keys(node)) do visit(node[key],fn) end
+  end
+  local function namingBodyFor(nodes)
+    local body={authored={},claimed={},given={}}
+    visit(nodes,function(n)
+      for _,id in ipairs({n._id or false,n.kwargs and n.kwargs._id or false}) do
+        if id and id.type=='String' and isValidElementId(id.value) then body.authored[id.value]=true end
+      end
+    end)
+    return body
+  end
+  local namingBody=namingBodyFor({ast.plans or {},ast.vars or {}})
+  local function keyNameFor(occurrence,id,at)
+    if id and id.type=='String' and isValidElementId(id.value) and not namingBody.claimed[id.value] then
+      namingBody.claimed[id.value]=true;return id.value
+    end
+    local name=occurrence
+    while namingBody.authored[name] or namingBody.given[name] do name=name.."'" end
+    namingBody.given[name]=true
+    if name~=occurrence then diagnostic('S014',at,"'"..occurrence.."' is another element's _id:, so this element draws as '"..name.."'") end
+    return name
+  end
+  local function choicesFor(effect,param)
+    local candidates={}
+    if effect.type=='Member' and #effect.path==2 then candidates[1]=table.concat(effect.path,'.')
+    elseif effect.type=='Ident' then
+      for _,ns in ipairs(searchOrder) do if registry.getEffect(ns..'.'..effect.name) then candidates[#candidates+1]=ns..'.'..effect.name end end
+      if #candidates>1 then error({node=effect,code='S012',message="choices(): effect name '"..effect.name.."' is ambiguous: "..table.concat(candidates,', ')},0) end
+    else error({node=effect,code='S012',message='choices() requires an effect name'},0) end
+    local spec=candidates[1] and registry.getEffect(candidates[1])
+    local name=effect.type=='Member' and table.concat(effect.path,'.') or effect.name
+    if not spec then error({node=effect,code='S012',message="choices(): unknown effect '"..name.."'"},0) end
+    if param.type~='Ident' then error({node=param,code='S012',message='choices() requires a parameter name'},0) end
+    local def=spec.globals and spec.globals[param.name]
+    if not def then error({node=param,code='S012',message="choices(): effect '"..name.."' has no parameter named '"..param.name.."'"},0) end
+    local names={}
+    for _,key in ipairs(registry.keys(def.choices or {})) do if key:sub(-1)~=':' then names[#names+1]=key end end
+    if #names==0 then error({node=param,code='S012',message="choices(): parameter '"..param.name.."' of '"..name.."' has no choices"},0) end
+    return names
+  end
+  local function resolveRandomAt(node,key,seed,absolute,nonFiniteCode)
+    drawsAnything=true
+    local ok,result=pcall(randomize.resolveRandom,node,{seed=seed or scopeSeed(),key=absolute and key or scoped(key),
+      isShadowed=function(name)return symbols[name]~=nil end,choicesFor=choicesFor})
+    if ok then return result end
+    if type(result)~='table' or not result.code then error(result,0) end
+    diagnostic(nonFiniteCode and result.nonFinite and nonFiniteCode or result.code,result.node or node,result.message)
+  end
+  local function letKeyOf(declaration,kind)
+    local k=table.concat(keyScope,'/')..'|'..declaration.name..'|'..kind
+    local count=(letDeclarations[k] or 0)+1;letDeclarations[k]=count
+    return 'let:'..declaration.name..(count>1 and '#'..count or '')
+  end
+  local function reportLetName(at,name,message)
+    if at and at.loc then
+      local key=at.loc.line..':'..at.loc.col..'|'..name
+      if reportedLetNames[key] then return end
+      reportedLetNames[key]=true
+    end
+    diagnostic('S014',at,message)
+  end
+  local function readsRandomLet(node)
+    if type(node)~='table' or node==NULL or node==values.UNDEFINED then return false end
+    if node.type=='Ident' and randomLets[node.name] then return true end
+    for _,key in ipairs(values.keys(node)) do if key~='loc' and readsRandomLet(node[key]) then return true end end
+    return false
+  end
+  local function effectValuesOf(c)
+    local op=resolveName(c);local effect=op and registry.getEffect(op)
+    local result={}
+    local kwargs=copy(c.kwargs or {})
+    for old,new in pairs(effect and effect.paramAliases or {}) do if kwargs[old]~=nil and kwargs[new]==nil then kwargs[new]=kwargs[old] end end
+    for i,key in ipairs(effect and registry.keys(effect.globals or {}) or {}) do
+      local def=effect.globals[key]
+      local node=kwargs[key] or (c.args or {})[i]
+      if def.type=='surface' and node and (node.type=='Call' or node.type=='Chain') and not toSurface(node) then result[#result+1]=node end
+    end
+    return result
+  end
+  local function markLetValue(expr)
+    for _,c in ipairs(expr.type=='Chain' and expr.chain or {expr}) do
+      if c.type=='Call' then
+        if not c._letCounted and not c._letKey then c._letCounted=true;nextOccurrence(occurrenceOf(c)) end
+        for _,value in ipairs(effectValuesOf(c)) do markLetValue(value) end
+      end
+    end
+  end
+  local function markLetElements(expr,key,override)
+    local calls=expr.type=='Chain' and expr.chain or {expr}
+    local own,names={},{}
+    for _,c in ipairs(calls) do
+      if c.type=='Call' and (not c._letKey or not override and c._letCallName) then
+        local rebind=c._letKey~=nil
+        c._letKey=key;c._letScope=table.concat(keyScope,'/');c._letBody=partScope
+        if not rebind then c._letOccurrence=nextOccurrence(override and c.name or occurrenceOf(c)) end
+        c._letName=nil;own[#own+1]=c
+        if override then
+          local id=c.kwargs and c.kwargs._id
+          if id and not id._letIdOrigin then letIdOrigins=letIdOrigins+1;id._letIdOrigin=letIdOrigins end
+        end
+        c._letCallName=nil
+      end
+      if c.type=='Call' then for _,value in ipairs(effectValuesOf(c)) do markLetValue(value) end end
+    end
+    for _,c in ipairs(own) do
+      local id=c.kwargs and c.kwargs._id
+      if id and id.type=='String' and not id._varRef and isValidElementId(id.value) and not names[id.value] then c._letName=id.value;names[id.value]=true end
+    end
+    for _,c in ipairs(own) do
+      if not c._letName then
+        local name=c._letOccurrence
+        while names[name] do name=name.."'" end
+        if name~=c._letOccurrence then reportLetName(c,name,"'"..c._letOccurrence.."' is another element's _id: in this let, so this element draws as '"..name.."'") end
+        c._letName=name;names[name]=true
+      end
+    end
+    letNames[draws.joinKey(table.concat(keyScope,'/'),key)]=names
+  end
+  local function recordLetCalls(node)
+    visit(node,function(n)if n.type=='Call' and n.loc then letPositions[n.loc.line..':'..n.loc.col]=true end end)
+  end
+  local function callsHaveRandom(n)
+    if type(n)~='table' then return false end
+    if n.type=='Chain' then for _,c in ipairs(n.chain) do if callsHaveRandom(c) then return true end end end
+    if n.type=='Call' then
+      for _,a in ipairs(n.args or {}) do if randomize.containsRandom(a) or callsHaveRandom(a) then return true end end
+      for _,k in ipairs(values.keys(n.kwargs or {})) do local a=n.kwargs[k];if randomize.containsRandom(a) or callsHaveRandom(a) then return true end end
+    end
+    return false
+  end
   local function declareVar(declaration)
+    letKeys[declaration]=nil
     local expr = substituteSymbol(jsonClone(declaration.expr), symbols, diagnostic, {declaration.name}, resolveName)
+    recordLetCalls(declaration.expr)
+    if expr and (expr.type=='Chain' or expr.type=='Call' and not expr.name:match('^vec[234]$')) then
+      if callsHaveRandom(expr) then diagnostic('S013',declaration,"Random calls in an effect held by a let are not supported yet: '"..declaration.name.."'") end
+      local key=letKeyOf(declaration,'effect');letKeys[declaration]=key
+      markLetElements(expr,key)
+    elseif randomize.containsRandom(expr) then
+      expr=resolveRandomAt(expr,letKeyOf(declaration,'value'))
+      if not expr then return end
+      randomLets[declaration.name]=true
+    else randomLets[declaration.name]=declaration.expr and declaration.expr.type=='Ident' and randomLets[declaration.expr.name] or nil end
+    visit(expr,function(n)
+      for _,holder in ipairs({n,n.kwargs or false}) do
+        local id=holder and holder._id
+        if type(id)=='table' and not id._letIdOrigin then letIdOrigins=letIdOrigins+1;id._letIdOrigin=letIdOrigins end
+      end
+    end)
+    if expr and expr.type=='Chain' and expr.chain[1] and expr.chain[1].type=='Call' then
+      local op=resolveName(expr.chain[1])
+      if op and starter(registry.getEffect(op)) then diagnostic('S006',expr.chain[1]) end
+    end
+    if expr and expr.type=='Chain' and #expr.chain==1 then expr=expr.chain[1] end
     if not expr or expr == NULL or expr.type == 'Ident' and (expr.name == 'null' or expr.name == 'undefined') then
       diagnostic('S004',declaration)
     elseif expr.type == 'Ident' and not symbols[expr.name] and not stateValues[expr.name]
@@ -495,17 +717,142 @@ function M.validate(ast)
     end
     for _, key in ipairs(values.keys(node)) do reportReadsBeforeLet(node[key]) end
   end
+  local partDecls,partOrder={},{}
+  for _,decl in ipairs(ast.parts or {}) do
+    if partDecls[decl.name] then diagnostic('S012',decl,"part '"..decl.name.."' is declared twice")
+    else partDecls[decl.name]=decl;partOrder[#partOrder+1]=decl.name end
+    for _,item in ipairs(decl.body) do
+      if item.type=='VarAssign' and item.name:sub(1,1)=='_' then diagnostic('S012',decl,"part '"..decl.name.."': a let name may not start with '_': '"..item.name.."'") end
+    end
+  end
+  local function useKeyName(use)
+    local id=use.kwargs and use.kwargs._id
+    local occurrence=nextOccurrence('use')
+    if id and (id.type~='String' or not isValidElementId(id.value)) then
+      diagnostic('S001',id.loc and id or use,"_id: takes a string literal of letters, digits and '_' that starts with a letter")
+      return keyNameFor(occurrence,nil,use)
+    end
+    return keyNameFor(occurrence,id,use)
+  end
+  local function resolvePartTarget(use,useKey)
+    local function lookup(ident)
+      local decl=partDecls[ident.name]
+      if not decl then diagnostic('S012',use,"No part named '"..ident.name.."'. Parts: "..(#partOrder>0 and table.concat(partOrder,', ') or 'none'));return nil end
+      if (decl.planIndex or 0)>statementIndex then diagnostic('S012',use,"part '"..ident.name.."' is used before it is declared");return nil end
+      local names={}
+      for _,item in ipairs(decl.body) do if item.type=='VarAssign' then names[item.name]=true end end
+      for _,key in ipairs(values.keys(use.kwargs or {})) do
+        if key:sub(1,1)~='_' and not names[key] then diagnostic('S012',use,"part '"..ident.name.."' has no let '"..key.."'") end
+      end
+      return decl
+    end
+    local target=use.target
+    if target and target.type=='Random' then
+      if target.fn~='pick' then diagnostic('S012',use,'use() takes a part name, or pick() of part names');return nil end
+      for _,arg in ipairs(target.args or {}) do
+        if arg.type~='Ident' then diagnostic('S012',use,'use(pick(...)) takes part names');return nil end
+        lookup(arg)
+      end
+      target=resolveRandomAt(target,draws.joinKey(useKey,'part'))
+    end
+    if not target or target.type~='Ident' then
+      if target then diagnostic('S012',use,'use() takes a part name, or pick() of part names') end
+      return nil
+    end
+    local decl=lookup(target)
+    for _,name in ipairs(partStack) do
+      if decl and name==decl.name then
+        local cycle=arraycopy(partStack);cycle[#cycle+1]=decl.name
+        diagnostic('S012',use,'part nesting is circular: '..table.concat(cycle,' -> '));return nil
+      end
+    end
+    return decl
+  end
+  local function withPart(decl,use,useKey,body)
+    local ownSeed
+    local seedNode=use.kwargs and use.kwargs._seed
+    if seedNode then
+      if randomize.containsRandom(seedNode) then diagnostic('S013',use,'A random call cannot set _seed: it must be a literal')
+      elseif seedNode.type~='Number' or seedNode.value%1~=0 or seedNode.value<0 or seedNode.value>4294967295 then diagnostic('S012',use,'_seed must be a whole number from 0 to 4294967295')
+      else ownSeed=seedNode.value end
+    end
+    local overrides,overrideRandom={},{}
+    for _,key in ipairs(values.keys(use.kwargs or {})) do
+      if key:sub(1,1)~='_' then
+        local value=use.kwargs[key]
+        local resolved=substituteSymbol(jsonClone(value),symbols,diagnostic,nil,resolveName)
+        if randomize.containsRandom(resolved) then
+          resolved=resolveRandomAt(resolved,draws.joinKey(useKey,'arg:'..key));overrideRandom[key]=true
+        elseif value.type=='Ident' and randomLets[value.name] then overrideRandom[key]=true end
+        if resolved then overrides[key]=resolved end
+      end
+    end
+    local savedScope,savedPart=keyScope,partScope
+    keyScope=ownSeed~=nil and {'part:'..decl.name} or arraycopy(savedScope)
+    if ownSeed==nil then keyScope[#keyScope+1]=useKey
+    else seedScopes[#seedScopes+1]=ownSeed;seedScopeOwn[#seedScopeOwn+1]=true end
+    partScope=table.concat(keyScope,'/')
+    local savedCounts,savedLets,savedIf,savedNaming=occurrenceCounts,letDeclarations,ifCount,namingBody
+    occurrenceCounts={};letDeclarations={};ifCount=0;namingBody=namingBodyFor(decl.body)
+    usePath[#usePath+1]={name=useKey:sub(5),hasId=use.kwargs and use.kwargs._id~=nil}
+    local shadowed={}
+    for _,item in ipairs(decl.body) do
+      if item.type=='VarAssign' and not shadowed[item.name] then shadowed[item.name]={symbol=symbols[item.name],random=randomLets[item.name]} end
+    end
+    partStack[#partStack+1]=decl.name
+    body(function(item)
+      declareVar(item)
+      if overrides[item.name] then
+        recordLetCalls(use.kwargs[item.name])
+        local value=jsonClone(overrides[item.name])
+        if value.type=='Call' or value.type=='Chain' then
+          local saved=occurrenceCounts;occurrenceCounts={}
+          local key=letKeys[item] or letKeyOf(item,'effect');letKeys[item]=key
+          markLetElements(value,key,true)
+          occurrenceCounts=saved
+        end
+        symbols[item.name]=value;randomLets[item.name]=overrideRandom[item.name]
+      end
+    end)
+    table.remove(partStack);table.remove(usePath)
+    for name,previous in pairs(shadowed) do symbols[name]=previous.symbol;randomLets[name]=previous.random end
+    occurrenceCounts=savedCounts;letDeclarations=savedLets;ifCount=savedIf;namingBody=savedNaming
+    partScope=savedPart;keyScope=savedScope
+    if ownSeed~=nil then table.remove(seedScopes);table.remove(seedScopeOwn) end
+  end
+  local function maybeDecision(node,maybeKey)
+    local p=substituteSymbol(jsonClone(node.probability),symbols,diagnostic,nil,resolveName)
+    if randomize.containsRandom(p) then p=resolveRandomAt(p,draws.joinKey(maybeKey,'p')) end
+    if not p or p.type~='Number' or not (p.value>=0 and p.value<=1) then
+      if p then diagnostic('S012',node,'maybe(p): the probability must be a number between 0 and 1') end
+      return false
+    end
+    drawsAnything=true
+    return draws.chanceFrom(draws.drawU32(scopeSeed(),scoped(draws.joinKey(maybeKey,'decide'))),p.value)
+  end
   local is1xShaders = ast.shaders and type(ast.shaders.value) == 'string' and ast.shaders.value:match('^1') ~= nil or false
   local elementIdRecords = {}
   local function recordElementId(idNode, element, args)
     if idNode == nil then return end
     local at = (type(idNode) == 'table' and idNode.loc) and idNode or element
+    local written=element and element.kwargs and element.kwargs._id
+    if type(idNode)=='table' and not idNode.loc and written and written.position then
+      at={type=written.type,name=written.name,value=written.value,
+        loc={line=written.position.line,column=written.position.column}}
+    end
     if type(idNode) ~= 'table' or idNode.type ~= 'String' or idNode._varRef ~= nil or not isValidElementId(idNode.value) then
       diagnostic('S001', at, "_id: takes a string literal of letters, digits and '_' that starts with a letter")
       return
     end
     args._id = idNode.value
-    elementIdRecords[args] = { id = idNode.value, at = at }
+    if idNode._letIdOrigin then
+      if letIdUses[idNode._letIdOrigin] then
+        diagnostic('S011',at,'_id: "'..idNode.value..'" is in a '.."'let' value used more than once, so its uses would share one id")
+        return
+      end
+      letIdUses[idNode._letIdOrigin]=true
+    end
+    elementIdRecords[args] = {id=idNode.value,at=at,scope=(function()local a={};for _,u in ipairs(usePath) do a[#a+1]=u.name end;return table.concat(a,'/') end)()}
   end
   local function settleElementIds(allPlans)
     local steps = {}
@@ -529,16 +876,19 @@ function M.validate(ast)
     local byId = {}
     for _, step in ipairs(steps) do
       local rec = elementIdRecords[step.args]
-      if byId[rec.id] then
+      local idKey=rec.scope.."\0"..rec.id
+      if rec.scope~="" then step.idScope=rec.scope end
+      if byId[idKey] then
         step.idDuplicate = true
-        diagnostic('S010', rec.at, "Duplicate element id '" .. rec.id .. "'")
+        diagnostic('S010',rec.at,'Duplicate _id: "'..rec.id..'": another element, compiled before this one, keeps it')
       else
-        byId[rec.id] = step
+        byId[idKey] = step
       end
     end
   end
-  local function processStatement(stmt,nested,input)
+  local function processStatement(stmt,nested,input,sharedOrigins)
     local chain = {}
+    local chainSplitOrigins=sharedOrigins or {}
     local hasWrite = stmt.write and stmt.write ~= NULL or stmt.write3d and stmt.write3d ~= NULL
     if not hasWrite and not nested then
       if stmt.chain and stmt.chain[1] and stmt.chain[1].type == 'Call' then
@@ -561,9 +911,34 @@ function M.validate(ast)
       return step
     end
     for _, original in ipairs(stmt.chain or {}) do
-      if original.type == 'Read' then
+      if original.type=='MaybeTail' then
+        local maybeKey=nextOccurrence('maybe')
+        local taken=maybeDecision(original,maybeKey)
+        local savedTemp=tempIndex
+        keyScope[#keyScope+1]=maybeKey
+        local nestedPlan=processStatement({chain=original.body},true,current,chainSplitOrigins)
+        table.remove(keyScope)
+        if taken then
+          for _,step in ipairs(nestedPlan.chain) do chain[#chain+1]=step end
+          current=nestedPlan.final
+        else tempIndex=savedTemp end
+      elseif original.type=='Use' then
+        local useKey='use@'..useKeyName(original)
+        local decl=resolvePartTarget(original,useKey)
+        if decl then withPart(decl,original,useKey,function(declare)
+          for _,item in ipairs(decl.body) do
+            if item.type=='VarAssign' then declare(item)
+            elseif item.type=='ChainTail' or item.chain and (not item.write or item.write==NULL) and (not item.write3d or item.write3d==NULL) then
+              local nestedPlan=processStatement(item,true,current,chainSplitOrigins)
+              for _,step in ipairs(nestedPlan.chain) do chain[#chain+1]=step end
+              current=nestedPlan.final
+            else diagnostic('S005',original,"part '"..decl.name.."' holds whole chains; use it as a statement, not in a chain") end
+          end
+        end) end
+      elseif original.type == 'Read' then
         local surface = toSurface(original.surface)
         if current ~= NULL then diagnostic('S001',original,'read() is a starter node and cannot be chained inline. Use standalone read() to start a new chain.')
+        elseif randomize.containsRandom(original.surface) then diagnostic('S013',original,'A random call cannot choose a surface')
         elseif not surface then diagnostic('S001',original,'read() requires a valid surface reference')
         else add('_read',{tex=surface},NULL,true,original) end
       elseif original.type == 'Write' then
@@ -600,6 +975,52 @@ function M.validate(ast)
           if effect.hidden and effect.deprecatedBy then
             diagnostic('S008',original,"effect '" .. call.name .. "' is deprecated, use '" .. effect.deprecatedBy .. "' instead.")
           end
+          local origin=validOrigin(call,name)
+          local isSplit=origin and not drawKeys.merge(origin,name) and drawKeys.split(origin,name)
+          local splitParent=isSplit and chainSplitOrigins[origin]
+          local heldByLet=call._letKey~=nil or original.heldByLet or call.heldByLet or original.loc and letPositions[original.loc.line..':'..original.loc.col]
+          local occurrence=splitParent and splitParent.occurrence or heldByLet and (call._letOccurrence or occurrenceOf(call)) or nextOccurrence(occurrenceOf(call))
+          local idNode=call.kwargs and call.kwargs._id
+          local keyName=splitParent and splitParent.keyName or heldByLet and (call._letName or occurrence) or keyNameFor(occurrence,idNode,original)
+          if heldByLet and call._letKey and idNode and idNode.type=='String' and not idNode._varRef
+            and not idNode._letIdOrigin and isValidElementId(idNode.value) and not namingBody.claimed[idNode.value] then
+            namingBody.claimed[idNode.value]=true
+            local names=letNames[draws.joinKey(call._letScope,call._letKey)] or {}
+            keyName=idNode.value
+            while names[keyName] do keyName=keyName.."'" end
+            if keyName~=idNode.value then reportLetName(original,keyName,"'"..idNode.value.."' is the let's own name for an element, so this element draws as '"..keyName.."'") end
+          end
+          local keyOp=drawKeys.effect(origin or name)
+          local function paramKey(param)return isSplit and drawKeys.splitParam(origin,name,param) or drawKeys.param(origin or name,param) end
+          local elementSeed
+          if idNode~=nil then
+            for _,u in ipairs(usePath) do if not u.hasId then diagnostic('S001',original,'an _id: inside a part needs an _id: on every use of that part');break end end
+          end
+          local ownSeed=call.kwargs and call.kwargs._seed
+          if ownSeed then
+            if randomize.containsRandom(ownSeed) then diagnostic('S013',original,'A random call cannot set _seed: it must be a literal')
+            elseif ownSeed.type~='Number' or ownSeed.value%1~=0 or ownSeed.value<0 or ownSeed.value>4294967295 then diagnostic('S012',ownSeed.loc and ownSeed or original,'_seed must be a whole number from 0 to 4294967295')
+            else elementSeed=ownSeed.value end
+          end
+          local callSeed=elementSeed or scopeSeed()
+          local restartsKeys=elementSeed~=nil
+          local outerLet=call._letKey~=nil and call._letBody~=partScope
+          local letKey=call._letKey and (outerLet and draws.joinKey(partScope,'outer',call._letScope,call._letKey) or draws.joinKey(call._letScope,call._letKey))
+          local parentAbsolute=valueAbsolute[#valueAbsolute]
+          local absoluteKey=not restartsKeys and (letKey~=nil or parentAbsolute=='seed' or heldByLet and parentAbsolute=='let')
+          local absoluteKind=(restartsKeys or parentAbsolute=='seed') and 'seed' or absoluteKey and 'let' or false
+          local elementKey=restartsKeys and keyOp or letKey and draws.joinKey(letKey,keyOp..'@'..keyName)
+            or #valueKeys>0 and (valueKeys[#valueKeys]..'/e:'..keyOp) or keyOp..'@'..keyName
+          local elementKeyHere=letKey and draws.joinKey(outerLet and draws.joinKey('outer',call._letScope,call._letKey) or call._letKey,keyOp..'@'..keyName) or elementKey
+          local inherits=hasSeedDirective or restartsKeys or ownSeedScope()
+          if splitParent then
+            callSeed=splitParent.callSeed;restartsKeys=splitParent.restartsKeys;absoluteKey=splitParent.absoluteKey
+            absoluteKind=splitParent.absoluteKind;elementKey=splitParent.elementKey;elementKeyHere=splitParent.elementKeyHere;inherits=false
+          elseif origin and drawKeys.merge(origin,name) then
+            chainSplitOrigins[origin]={occurrence=occurrence,keyName=keyName,callSeed=callSeed,restartsKeys=restartsKeys,
+              absoluteKey=absoluteKey,absoluteKind=absoluteKind,elementKey=elementKey,elementKeyHere=elementKeyHere}
+          end
+          local randomSources,authoredSeeds,inheritable=nil,{},{}
           local root = current == NULL
           local isStarter = starter(effect)
           if root and not isStarter then diagnostic('S005',original)
@@ -634,18 +1055,40 @@ function M.validate(ast)
             for _, key in ipairs(registry.keys(effect.globals or {})) do
               local def = effect.globals[key]
               definitions[#definitions+1] = {name=key,type=def.type,default=def.default,min=def.min,max=def.max,
-                choices=def.choices,enum=def.enum,enumPath=def.enumPath,defaultFrom=def.defaultFrom}
+                choices=def.choices,enum=def.enum,enumPath=def.enumPath,defaultFrom=def.defaultFrom,inheritsSeed=def.inheritsSeed}
             end
             local splatValues
+            local positionalCursor=1
+            local byIndex=call.kwargs==nil or call.positionalsByIndex
             for i, def in ipairs(definitions) do
-              local node = kwargs[def.name] or (call.args or {})[i]
+              if byIndex then positionalCursor=i end
+              local node=kwargs[def.name]
+              if node==nil and not (splatValues and splatValues[def.name]~=nil) then
+                node=(call.args or {})[positionalCursor]
+                if node then positionalCursor=positionalCursor+1 end
+              end
               if node then seen[def.name] = true end
               if i <= (call.colorSplatLimit or math.huge) and def.type~='color' and def.name=='r'
                 and definitions[i+1] and definitions[i+1].name=='g' and definitions[i+2] and definitions[i+2].name=='b' then
                 local positional=substituteSymbol((call.args or {})[i],symbols,diagnostic)
                 if positional and positional.type=='Color' then splatValues={r=positional.value[1],g=positional.value[2],b=positional.value[3]} end
               end
+              local writtenNode=node
               node=substituteSymbol(node,symbols,diagnostic,nil,resolveName)
+              if (def.name=='seed' or def.inheritsSeed==true) and inherits then
+                if node~=nil then authoredSeeds[#authoredSeeds+1]=def.name else inheritable[#inheritable+1]=def end
+              end
+              if node and node.type=='Func' and randomize.sourceCallsRandom(node.src) then
+                diagnostic('S013',original,"A random call cannot be evaluated at run time, in '"..def.name.."' of "..call.name..'()');node=nil
+              end
+              if node and randomize.containsRandom(node) then
+                local source=node
+                node=resolveRandomAt(node,draws.joinKey(elementKey,paramKey(def.name)),callSeed,restartsKeys or absoluteKey,def.type=='int' and 'S016' or nil)
+                if node then randomSources=randomSources or {};randomSources[def.name]=source end
+              elseif node and readsRandomLet(writtenNode)
+                and (def.type=='color' or def.type=='boolean' or def.type:match('^vec[234]$') or descriptorFields[node.type]) then
+                randomSources=randomSources or {};randomSources[def.name]=writtenNode
+              end
               local value, source
               local badChain=false
               if node and node.type=='Chain' then
@@ -657,7 +1100,13 @@ function M.validate(ast)
                 diagnostic('S001',node.chain[1],"Chain for argument '"..def.name.."' in "..call.name..'() may contain only effect calls')
                 value=NULL
               elseif def.type=='surface' and node and (node.type=='Chain' or node.type=='Call' and node.name~='read') then
+                local head=node.type=='Chain' and node.chain[1] or node
+                local writtenInLet=head and (head.heldByLet or head.loc and letPositions[head.loc.line..':'..head.loc.col])
+                valueKeys[#valueKeys+1]=draws.joinKey(writtenInLet and elementKey or elementKeyHere,paramKey(def.name))
+                valueAbsolute[#valueAbsolute+1]=absoluteKind=='seed' and 'seed' or writtenInLet and absoluteKind or false
+                seedScopes[#seedScopes+1]=callSeed;seedScopeOwn[#seedScopeOwn+1]=restartsKeys or ownSeedScope()
                 local nestedPlan=processStatement({chain=node.type=='Chain' and node.chain or {node}},true)
+                table.remove(seedScopes);table.remove(seedScopeOwn);table.remove(valueKeys);table.remove(valueAbsolute)
                 if nestedPlan then
                   for _,nestedStep in ipairs(nestedPlan.chain) do chain[#chain+1]=nestedStep end
                   if nestedPlan.final~=NULL then value={kind='temp',index=nestedPlan.final} end
@@ -668,18 +1117,47 @@ function M.validate(ast)
               if value ~= nil then args[def.name] = value end
               if source then argSources=argSources or {}; argSources[def.name]=source end
             end
+            local inheritedSeeds
+            if ownSeed~=nil then if elementSeed~=nil then args._seed=elementSeed end;seen._seed=true end
+            for _,def in ipairs(inheritable) do
+              if finiteNumber(def.min) and finiteNumber(def.max) then
+                local key=draws.joinKey(elementKey,paramKey(def.name),'inherit')
+                if not (restartsKeys or absoluteKey) then key=scoped(key) end
+                args[def.name]=draws.randIntFrom(draws.drawU32(callSeed,key),math.ceil(def.min),math.floor(def.max))
+                drawsAnything=true;inheritedSeeds=inheritedSeeds or {};inheritedSeeds[def.name]=true
+              end
+            end
+            if kwargs._drawOp~=nil then
+              local n=kwargs._drawOp
+              if randomize.containsRandom(n) then diagnostic('S013',original,'A random call cannot set _drawOp: it must be a literal string')
+              elseif n.type~='String' or n._varRef~=nil or type(n.value)~='string' then diagnostic('S001',n.loc and n or original,'_drawOp must be a literal string naming a migrated effect op')
+              elseif not origin then
+                local decoded=require('noisemaker.compiler.string_literals').decodeJsonStringLiteralContent(n.value)
+                diagnostic('S001',n.loc and n or original,"_drawOp '"..decoded.."' is not a recorded migration origin for '"..name.."'")
+              else args._drawOp=origin end
+              seen._drawOp=true
+            end
             if kwargs._id ~= nil then recordElementId(kwargs._id,original,args);seen._id=true end
             if kwargs._skip then
+              if randomize.containsRandom(kwargs._skip) then diagnostic('S013',original,'A random call cannot set _skip') end
               args._skip = kwargs._skip.type == 'Boolean' and kwargs._skip.value or false
               seen._skip = true
             end
             for key,node in pairs(kwargs) do
               if not seen[key] then diagnostic('S001',node,"Unknown argument '" .. key .. "' for " .. call.name .. '()') end
             end
-            if #(call.args or {})>#definitions then
-              diagnostic('S009',call.args[#definitions+1],"Too many positional arguments for "..call.name.."(): '"..call.name.."' takes "..#definitions)
+            local consumed=byIndex and #definitions or positionalCursor-1
+            if #(call.args or {})>consumed then
+              diagnostic('S009',call.args[consumed+1],"Too many positional arguments for "..call.name.."(): '"..call.name.."' takes "..#definitions)
             end
             local step = add(name,args,from,false,original)
+            if not heldByLet then
+              step.occurrence=occurrence;step.keyName=keyName
+              if #usePath>0 then step.usePath=values.array();for _,u in ipairs(usePath) do step.usePath[#step.usePath+1]=u.name end end
+            end
+            if randomSources then step.randomSources=randomSources end
+            if #authoredSeeds>0 then step.authoredSeeds=values.array(authoredSeeds) end
+            if inheritedSeeds then step.inheritedSeeds=inheritedSeeds end
             if inlineStarter and not is1xShaders then
               step.inlineStarter = true
               local authored = {}
@@ -692,6 +1170,7 @@ function M.validate(ast)
               step.namespace = {call={name=call.namespace.name or NULL,resolved=call.namespace.resolved or NULL,
                 explicit=call.namespace.explicit == true,source=call.namespace.source or NULL}}
               if call.namespace.searchOrder then step.namespace.call.searchOrder = arraycopy(call.namespace.searchOrder) end
+              if call.namespace.fromOverride then step.namespace.call.fromOverride=true end
               if call.namespace.resolved then step.namespace.resolved = call.namespace.resolved end
             end
             if original.kwargs and next(original.kwargs) then step.rawKwargs = copy(original.kwargs) end
@@ -760,7 +1239,7 @@ function M.validate(ast)
       if statement.type == 'VarAssign' then
         if shadowed[statement.name] == nil then
           order[#order+1] = statement.name
-          shadowed[statement.name] = symbols[statement.name] ~= nil and {value=symbols[statement.name]} or false
+          shadowed[statement.name] = {value=symbols[statement.name],random=randomLets[statement.name]}
         end
         declareVar(statement)
         -- Kept as the parser node, like the top-level vars entries
@@ -772,23 +1251,59 @@ function M.validate(ast)
     end
     for _, name in ipairs(order) do
       local previous = shadowed[name]
-      if previous then symbols[name] = previous.value else symbols[name] = nil end
+      symbols[name]=previous.value;randomLets[name]=previous.random
     end
     return result
   end
   compileStmt = function(statement)
     if statement.type == 'IfStmt' then
-      reportReadsBeforeLet(statement.condition)
-      local cond = evalCondition(statement.condition)
-      local thenBranch = compileBlock(statement['then'])
-      local elif = values.array()
-      for _, branch in ipairs(statement.elif or {}) do
-        reportReadsBeforeLet(branch.condition)
-        local branchCond = evalCondition(branch.condition)
-        elif[#elif+1] = {cond=branchCond,['then']=compileBlock(branch['then'])}
+      ifCount=ifCount+1
+      local ifKey='if_'..ifCount
+      local function resolveCondition(node,k)
+        if randomize.containsRandom(node) then return resolveRandomAt(substituteSymbol(jsonClone(node),symbols,diagnostic),draws.joinKey(ifKey,'cond'..k)) or {type='Boolean',value=false} end
+        return node
       end
-      local elseBranch = compileBlock(statement['else'])
+      local function branch(k,body)
+        keyScope[#keyScope+1]=ifKey..'/b'..k
+        local result=compileBlock(body);table.remove(keyScope);return result
+      end
+      reportReadsBeforeLet(statement.condition)
+      local cond = evalCondition(resolveCondition(statement.condition,0))
+      local thenBranch = branch(0,statement['then'])
+      local elif = values.array()
+      for i, e in ipairs(statement.elif or {}) do
+        reportReadsBeforeLet(e.condition)
+        local branchCond=evalCondition(resolveCondition(e.condition,i))
+        elif[#elif+1]={cond=branchCond,['then']=branch(i,e['then'])}
+      end
+      local elseBranch=branch(#elif+1,statement['else'])
       return {type='Branch',cond=cond,['then']=thenBranch,elif=elif,['else']=elseBranch}
+    end
+    if statement.type=='MaybeStmt' then
+      local maybeKey=nextOccurrence('maybe')
+      local taken=maybeDecision(statement,maybeKey)
+      local savedTemp=tempIndex
+      keyScope[#keyScope+1]=maybeKey
+      local body=compileBlock(statement.body)
+      table.remove(keyScope)
+      if not taken then tempIndex=savedTemp;body=values.array() end
+      return {type='Branch',cond=taken,['then']=body,elif=values.array(),['else']=values.array()}
+    end
+    if statement.chain and #statement.chain==1 and statement.chain[1].type=='Use'
+      and (not statement.write or statement.write==NULL) and (not statement.write3d or statement.write3d==NULL) then
+      local use=statement.chain[1]
+      local useKey='use@'..useKeyName(use)
+      local decl=resolvePartTarget(use,useKey)
+      local body=values.array()
+      if decl then withPart(decl,use,useKey,function(declare)
+        for _,item in ipairs(decl.body) do
+          if item.type=='VarAssign' then declare(item)
+          elseif item.type=='MaybeStmt' or item.type=='IfStmt' or item.write and item.write~=NULL or item.write3d and item.write3d~=NULL then
+            local plan=compileStmt(item);if plan then body[#body+1]=plan end
+          else diagnostic('S005',use,"part '"..decl.name.."' continues a chain; use it in a chain") end
+        end
+      end) end
+      return {type='Branch',cond=true,['then']=body,elif=values.array(),['else']=values.array()}
     end
     if statement.type == 'Break' then return {type='Break'} end
     if statement.type == 'Continue' then return {type='Continue'} end
@@ -806,16 +1321,28 @@ function M.validate(ast)
   -- Statements compile in order. Lets that come after the last statement are still declared,
   -- so their own checks run.
   for index, statement in ipairs(ast.plans or {}) do
+    statementIndex=index-1
     declareVarsBefore(index - 1)
     local plan = compileStmt(statement)
     if plan then plans[#plans+1] = plan end
   end
   declareVarsBefore(math.huge)
   settleElementIds(plans)
+  visit(plans,function(node)
+    if node.type=='Call' then
+      for _,key in ipairs({'positionalsByIndex','colorSplatLimit','_letKey','_letScope','_letBody','_letOccurrence','_letName','_letCounted','_letCallName'}) do node[key]=nil end
+    end
+    node._letIdOrigin=nil
+  end)
   activeReads = previousReads
   local render = ast.render and ast.render ~= NULL and ast.render.name or NULL
   local result = {plans=plans,diagnostics=diagnostics,render=render,vars=arraycopy(ast.vars),searchNamespaces=arraycopy(searchOrder)}
-  if ast.shaders then result.shaders = copy(ast.shaders) end
+  if ast.seed then result.seed=programSeed end
+  if ast.gamut then result.gamut=ast.gamut.value end
+  if ast.migration then result.migration=ast.migration.value end
+  if ast.parts then result.parts=copy(ast.parts) end
+  if drawsAnything then result.draws=true end
+  if ast.shaders then result.shaders = ast.shaders.value end
   if ast.trailingComments then result.trailingComments=copy(ast.trailingComments) end
   return result
 end

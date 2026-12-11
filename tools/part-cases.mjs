@@ -1,0 +1,33 @@
+export function partCases(programs = []) {
+  const bodies = [
+    'part scene { noise().write(o0) }\nuse(scene)',
+    'part tail { .tint(r: .5) }\nnoise().use(tail).write(o0)',
+    'part tail { let x = 2\n .tint(r: x) }\nnoise().use(tail).write(o0)',
+    'part tail { let n = noise()\n .blendMode(n()) }\nnoise().use(tail).write(o0)',
+    'part a {}\npart b {}\nuse(pick(a, b), _seed: 3)',
+    'part a {}\nuse(a, a: 1)',
+    'part a { use(a) }\nuse(a)',
+    'use(a)\npart a {}',
+    'part a {}\npart a {}',
+    'part a { let _x = 1 }\nuse(a)',
+    'part tail { .tint() }\nuse(tail)',
+    'part scene { noise().write(o0) }\nnoise().use(scene).write(o0)',
+    'maybe(.5) { noise().write(o0) }',
+    'noise() maybe(.5) { .tint() }.write(o0)',
+    'noise().maybe(.5) { .tint() }.write(o0)',
+    'noise() maybe(.5) { .tint() maybe(.25) { .rotate() } }.write(o0)',
+    'noise().maybe(0) { .unknown() }.write(o0)',
+    'maybe(rand()) { noise().write(o0) }',
+    'maybe(2) { noise().write(o0) }',
+    'part tail { .tint() }\nseed 1',
+    'part tail {}\ngamut p3',
+    'part tail {}\nmigration 9',
+    'part tail {}\nshaders 1.0.353',
+    'part tail {}\nsearch synth',
+    'use()','use(a,b)','use(1)',
+    'part()','part().write(o0)',
+    'part a { let v = vec3(1, 2, 3)\n.tinten() }',
+  ]
+  return [...bodies.map((body, i) => ({name: `parts-${i}`, source: `search synth, filter, mixer\n${body}`})),
+    ...programs.map(p => ({name: `parts-golden-${p.name}`, source: p.dsl}))]
+}

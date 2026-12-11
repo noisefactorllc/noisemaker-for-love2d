@@ -101,7 +101,7 @@ print('compiler graph registry and allocation checks passed')
 -- Compilation must not reorder the catalog's positional argument schema.
 do
  local compiler=require('noisemaker.compiler.init')
- local source='search synth, mixer\nsolid(color: #ff0000).alphaMask(tex: solid(color: #808080), baseTex: solid(color: #0000ff)).write(o0)\nrender(o0)'
+ local source='search synth, mixer\nsolid(color: #ff0000).alphaMask(blendTex: solid(color: #808080), baseTex: solid(color: #0000ff)).write(o0)\nrender(o0)'
  for iteration=1,3 do
   local graph=assert(compiler.compile(source))
   assert(math.abs(graph.passes[2].uniforms.color[1]-128/255)<1e-12,'Nested argument order changed across compiles')
@@ -133,7 +133,7 @@ do
 
   -- Partial application and chained partial built from bare alias, plus nested chain value
   do
-    local v = validateSource('search synth, mixer\nlet a = noise\nlet b = a(scaleX: 5)\nlet a = cell\nlet c = b(octaves: 3)\nc().blendMode(tex: b(octaves: 4)).write(o0)\nrender(o0)')
+    local v = validateSource('search synth, mixer\nlet a = noise\nlet b = a(scaleX: 5)\nlet a = cell\nlet c = b(octaves: 3)\nc().blendMode(blendTex: b(octaves: 4)).write(o0)\nrender(o0)')
     assert(#v.diagnostics == 0, 'expected partial-from-alias to compile: ' .. tostring(v.diagnostics[1] and v.diagnostics[1].message))
     assert(v.plans[1].chain[1].op == 'synth.noise' and v.plans[1].chain[1].args.scaleX == 5 and v.plans[1].chain[1].args.octaves == 3)
     assert(v.plans[1].chain[2].op == 'synth.noise' and v.plans[1].chain[2].args.scaleX == 5 and v.plans[1].chain[2].args.octaves == 4)
@@ -141,15 +141,17 @@ do
   end
 
   -- Search namespace precedence and from() override on alias
+  assert(registry.registerEffect({name='Alias noise',namespace='user',func='noise',starter=true,
+    passes=portable.passes,shaders=portable.shaders}))
   do
-    local v = validateSource('search classicNoisedeck, synth\nlet n = noise\nn().write(o0)\nrender(o0)')
+    local v = validateSource('search user, synth\nlet n = noise\nn().write(o0)\nrender(o0)')
     assert(#v.diagnostics == 0)
-    assert(v.plans[1].chain[1].op == 'classicNoisedeck.noise')
+    assert(v.plans[1].chain[1].op == 'user.noise')
   end
   do
-    local v = validateSource('search synth, classicNoisedeck\nlet n = noise\nfrom(classicNoisedeck, n()).write(o0)\nrender(o0)')
+    local v = validateSource('search synth, user\nlet n = noise\nfrom(user, n()).write(o0)\nrender(o0)')
     assert(#v.diagnostics == 0)
-    assert(v.plans[1].chain[1].op == 'classicNoisedeck.noise')
+    assert(v.plans[1].chain[1].op == 'user.noise')
   end
 
   -- Reassignment, block scope, effect-name shadowing, and non-alias scalar shadowing
@@ -182,7 +184,7 @@ do
     assert(v.plans[1].chain[1].op == 'synth.noise' and v.plans[1].chain[1].args.scaleX == 5 and v.plans[1].chain[1].args.octaves == 3)
   end
   do
-    local v = validateSource('search synth, mixer\nlet noise = noise(5)\nnoise().blendMode(tex: noise(3)).write(o0)\nrender(o0)')
+    local v = validateSource('search synth, mixer\nlet noise = noise(5)\nnoise().blendMode(blendTex: noise(3)).write(o0)\nrender(o0)')
     assert(#v.diagnostics == 0 and v.plans[1].chain[2].op == 'synth.noise'
       and v.plans[1].chain[2].args.type == 5 and v.plans[1].chain[2].args.octaves == 5
       and v.plans[1].chain[2].args.scaleX == 3)
@@ -301,21 +303,21 @@ do
     return type(n) == 'number' and n == 0 and 1 / n == -math.huge
   end
 
-  -- Direct non-finite and negative-zero scaleX clamping and S002 formatting
+  -- Non-finite values restore the default; finite values retain range clamping.
   for _, case in ipairs({
-    { expr = '1 / 0', expected = 100, got = 'Infinity', clamped = '100', ident = 'Infinity' },
-    { expr = '-1 / 0', expected = 1, got = '-Infinity', clamped = '1', ident = '-Infinity' },
-    { expr = '0 / 0', nan = true, got = 'NaN', clamped = 'NaN', ident = '[Number]' },
+    { expr = '1 / 0', expected = 75, got = 'Infinity', finite = false, ident = 'Infinity' },
+    { expr = '-1 / 0', expected = 75, got = '-Infinity', finite = false, ident = '-Infinity' },
+    { expr = '0 / 0', expected = 75, got = 'NaN', finite = false, ident = '[Number]' },
     { expr = '-0', expected = 1, got = '0', clamped = '1', ident = '[Number]' },
   }) do
     local v, e = compileStages('search synth\nnoise(scaleX: ' .. case.expr .. ').write(o0)\nrender(o0)')
     local arg = v.plans[1].chain[1].args.scaleX
-    if case.nan then assert(arg ~= arg, 'expected NaN for ' .. case.expr)
-    else assert(arg == case.expected, 'expected ' .. tostring(case.expected) .. ' for ' .. case.expr .. ', got ' .. tostring(arg)) end
+    assert(arg == case.expected, 'expected ' .. tostring(case.expected) .. ' for ' .. case.expr .. ', got ' .. tostring(arg))
     assert(#v.diagnostics == 1, 'expected 1 diagnostic for ' .. case.expr)
     local d = v.diagnostics[1]
     assert(d.code == 'S002', d.code)
-    local expectedMsg = "Argument out of range for 'scaleX' in noise() (got " .. case.got .. ', clamped to ' .. case.clamped .. ')'
+    local ending=case.finite==false and 'requires a finite number' or 'clamped to '..case.clamped
+    local expectedMsg = "Argument out of range for 'scaleX' in noise() (got " .. case.got .. ', ' .. ending .. ')'
     assert(d.message == expectedMsg, 'message mismatch for ' .. case.expr .. ': ' .. tostring(d.message))
     assert(d.identifier == case.ident, 'identifier mismatch for ' .. case.expr .. ': ' .. tostring(d.identifier))
     assert(json.decode(json.encode(v)))
@@ -326,9 +328,9 @@ do
   for _, expr in ipairs({ '1 / 0', '-1 / 0', '0 / 0' }) do
     local v = compileStages('search synth\nlet x = ' .. expr .. '\nnoise(scaleX: x).write(o0)\nrender(o0)')
     local arg = v.plans[1].chain[1].args.scaleX
-    assert(type(arg) == 'table' and arg._varRef == 'x' and arg.value == 1, 'let ' .. expr .. ' scaleX')
+    assert(type(arg) == 'table' and arg._varRef == 'x' and arg.value == 75, 'let ' .. expr .. ' scaleX')
     assert(#v.diagnostics == 1)
-    assert(v.diagnostics[1].message == "Argument out of range for 'scaleX' in noise() (got null, clamped to 1)", v.diagnostics[1].message)
+    assert(v.diagnostics[1].message == "Argument out of range for 'scaleX' in noise() (got null, requires a finite number)", v.diagnostics[1].message)
     assert(v.diagnostics[1].identifier == '[Number]', tostring(v.diagnostics[1].identifier))
   end
   do
@@ -340,7 +342,7 @@ do
     assert(v.diagnostics[1].identifier == '[Number]', tostring(v.diagnostics[1].identifier))
   end
 
-  -- 2.x discrete int parameter rejects non-finite let value with S016; float retains null
+  -- Discrete integers reject the value; floats restore their finite default.
   do
     local v = compileStages('search synth\nlet x = 1 / 0\nnoise(speed: x).write(o0)\nrender(o0)')
     assert(#v.diagnostics == 1 and v.diagnostics[1].code == 'S016', 'expected S016 for non-finite int speed')
@@ -348,8 +350,8 @@ do
   do
     local v = compileStages('search synth, filter\nlet x = 1 / 0\nnoise().adjust(brightness: x).write(o0)\nrender(o0)')
     local arg = v.plans[1].chain[2].args.brightness
-    assert(type(arg) == 'table' and arg._varRef == 'x' and arg.value == values.NULL, 'let 1/0 brightness')
-    assert(#v.diagnostics == 0, 'unexpected diagnostics for brightness')
+    assert(type(arg) == 'table' and arg._varRef == 'x' and arg.value == 1, 'let 1/0 brightness')
+    assert(#v.diagnostics == 1 and v.diagnostics[1].message=="Argument out of range for 'brightness' in adjust() (got null, requires a finite number)", 'expected finite brightness diagnostic')
   end
 
   -- 2.x discrete int compile-time define (loopOffset): non-finite and |n| >= 2^24 fail S016; fractional values round to integer
@@ -369,7 +371,7 @@ do
     else
       assert(#v.diagnostics == 0, 'unexpected diag for loopOffset ' .. case.expr)
     end
-    assert(e.passes[1].program == 'node_0_noise' .. case.suffix, 'program mismatch for ' .. case.expr .. ': ' .. tostring(e.passes[1].program))
+    assert(e.passes[1].program == 'node_0_noise__COLOR_MODE_1' .. case.suffix, 'program mismatch for ' .. case.expr .. ': ' .. tostring(e.passes[1].program))
     local encoded = json.encode(e)
     assert(json.decode(encoded))
   end
@@ -382,7 +384,7 @@ do
     assert(#v.diagnostics == 0)
     local val = v.plans[1].chain[1].args.loopOffset.value
     assert(val == 0 and not isNegZero(val), 'let -0 should normalize to +0')
-    assert(e.passes[1].program == 'node_0_noise__LOOP_OFFSET_0__NOISE_TYPE_10', tostring(e.passes[1].program))
+    assert(e.passes[1].program == 'node_0_noise__COLOR_MODE_1__LOOP_OFFSET_0__NOISE_TYPE_10', tostring(e.passes[1].program))
   end
 
   -- Color, automation, and condition diagnostics/evaluation for non-finite and let-null values

@@ -6,7 +6,7 @@ local expressions=require('noisemaker.compiler.expressions')
 local automation=require('noisemaker.runtime.automation')
 local inputs=require('noisemaker.runtime.inputs')
 local hooks=require('noisemaker.runtime.hooks')
-local arrays={tokens=true,plans=true,vars=true,chain=true,args=true,path=true,body=true,elif=true,imports=true,searchOrder=true,
+local arrays={tokens=true,plans=true,vars=true,parts=true,chain=true,args=true,path=true,body=true,elif=true,imports=true,searchOrder=true,
   elements=true,value=false,leadingComments=true,trailingComments=true,subchainArgumentDiagnostics=true}
 local function portable(x,key,includePosition)
   if x==values.NULL or x==nil then return values.NULL end

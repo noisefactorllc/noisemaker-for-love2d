@@ -29,7 +29,9 @@ let expected,stages
 try {
 const page=await browser.newPage()
 const evaluated=await page.evaluate(async ({source,cases})=>{
-  const lib=new Function(source.replaceAll('export class','class').replaceAll('export async function','async function')+'\nreturn {traceWorms}')()
+  const moduleURL=URL.createObjectURL(new Blob([source],{type:'text/javascript'}))
+  let lib
+  try{lib=await import(moduleURL)}finally{URL.revokeObjectURL(moduleURL)}
   const all=[],stages=[]
   for(const {hooksOverlay:o} of cases){
     const canvas=document.createElement('canvas');canvas.width=o.width;canvas.height=o.height

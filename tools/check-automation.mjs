@@ -12,6 +12,12 @@ const osc=(oscType,fields={})=>({type:'Oscillator',oscType,min:0,max:1,speed:1,o
 const midi=(mode,fields={})=>({type:'Midi',channel:1,mode,min:0,max:1,sensitivity:1,...fields})
 const audio=(band,fields={})=>({type:'Audio',band,min:0,max:1,...fields})
 const cases=[]
+cases.push({name:'vector/scalar-component-ranges',automation:[osc(2),7,osc(2)],time:0.25,
+  range:{type:'vec3',min:-10,max:10}})
+cases.push({name:'vector/per-component-ranges',automation:[osc(2),audio(3),5],time:0.25,
+  range:{type:'vec3',min:[0,-2,10],max:[2,2,20]},external:{audio:{vol:0.35}}})
+cases.push({name:'vector/missing-component-range',automation:[osc(2),audio(3),5],time:0.25,
+  range:{type:'vec3',min:[0,null,10],max:[2,2,20]},external:{audio:{vol:0.35}}})
 cases.push({name:'midi/default-millisecond-wall-clock',automationClockProbe:true})
 for (let kind=0;kind<=6;kind++) for (const time of [-1.25,-0.1,0,0.125,0.25,0.5,0.9,1,1.75]) {
   cases.push({name:`osc/${kind}/${time}`,automation:osc(kind,{seed:47,speed:-2.5,offset:0.125,min:-0.2,max:0.85}),time,range:{min:-3,max:7}})
@@ -95,10 +101,14 @@ try {
     catch (error) {expected=String(error)}
     finally { Date.now=originalNow }
     const observed=actual[i]
-    if (!observed?.ok || typeof observed.value!=='number' || !Number.isFinite(expected)) {
+    const expectedValues=Array.isArray(expected)?expected:[expected]
+    const observedValues=Array.isArray(observed?.value)?observed.value:[observed?.value]
+    if (!observed?.ok || Array.isArray(expected)!==Array.isArray(observed.value) ||
+        expectedValues.length!==observedValues.length || !expectedValues.every(Number.isFinite) ||
+        !observedValues.every(Number.isFinite)) {
       console.error(`MISMATCH ${item.name}: ref=${expected} native=${JSON.stringify(observed)}`);errors++
     } else {
-      const diff=Math.abs(expected-observed.value)
+      const diff=Math.max(0,...expectedValues.map((value,index)=>Math.abs(value-observedValues[index])))
       maxError=Math.max(maxError,diff)
       if (diff>1e-9) { console.error(`MISMATCH ${item.name}: ref=${expected} native=${observed.value} diff=${diff}`);errors++ }
     }
