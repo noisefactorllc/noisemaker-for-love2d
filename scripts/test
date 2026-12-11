@@ -5,11 +5,13 @@ cd "$ROOT"
 # Focused lane (NM_CHANGED_FILES): when the supervisor lists the candidate's changed
 # paths, run only the checks that exercise them: the tests that read the reference
 # lock, the catalog definitions and the boundary cases, the generated-artifact
-# checks, and, for runtime changes, the graph differential plus the CPU and
-# pass-clear runtime suites. Any changed path outside that set falls through to
-# the full suite, which exact-source CI still runs when the variable is unset.
+# checks; for runtime changes the graph differential plus the CPU and pass-clear
+# runtime suites; for compiler changes the compiler suite and the graph
+# differential. Any changed path outside that set falls through to the full
+# suite, which exact-source CI still runs when the variable is unset.
 focused=0
 runtime=0
+compiler=0
 if [ -n "${NM_CHANGED_FILES:-}" ]; then
   focused=1
   for changed in $NM_CHANGED_FILES; do
@@ -18,6 +20,7 @@ if [ -n "${NM_CHANGED_FILES:-}" ]; then
       noisemaker/catalog/*|noisemaker/shaders/source/*|scripts/test|\
       tools/check-frontend.mjs) ;;
       noisemaker/runtime/*|tests/runtime/cpu.lua|tests/runtime/parameters/main.lua|tests/runtime/pass_clear/*|tests/runtime/pass_viewport/*) runtime=1 ;;
+      noisemaker/compiler/*|tests/compiler/*) compiler=1 ;;
       *) focused=0 ;;
     esac
   done
@@ -28,16 +31,22 @@ if [ "$focused" -eq 1 ]; then
   node tools/import-palettes.mjs --check
   node tools/import-shaders.mjs --check
   node tools/import-corpus.mjs --check
-  if [ "$runtime" -eq 1 ]; then
+  if [ -n "${LOVE_BIN:-}" ]; then
+    LOVE="$LOVE_BIN"
+  elif command -v love >/dev/null 2>&1; then
+    LOVE=$(command -v love)
+  else
+    echo 'scripts/test: LÖVE is required for the focused lane; set LOVE_BIN.' >&2
+    exit 1
+  fi
+  # The compiler tests and the graph differential exercise noisemaker/compiler.
+  if [ "$compiler" -eq 1 ]; then
+    "$LOVE" tests/compiler
+  fi
+  if [ "$runtime" -eq 1 ] || [ "$compiler" -eq 1 ]; then
     node tools/check-graph.mjs
-    if [ -n "${LOVE_BIN:-}" ]; then
-      LOVE="$LOVE_BIN"
-    elif command -v love >/dev/null 2>&1; then
-      LOVE=$(command -v love)
-    else
-      echo 'scripts/test: LÖVE is required for the runtime focused lane; set LOVE_BIN.' >&2
-      exit 1
-    fi
+  fi
+  if [ "$runtime" -eq 1 ]; then
     "$LOVE" tests/unit
     "$LOVE" tests/runtime/pass_clear
     "$LOVE" tests/runtime/pass_viewport
@@ -47,14 +56,6 @@ if [ "$focused" -eq 1 ]; then
     LOVE_BIN="$LOVE" node tools/check-hooks.mjs
   fi
   # The frontend differential exercises the reference lock and tools/check-frontend.mjs.
-  if [ -n "${LOVE_BIN:-}" ]; then
-    LOVE="$LOVE_BIN"
-  elif command -v love >/dev/null 2>&1; then
-    LOVE=$(command -v love)
-  else
-    echo 'scripts/test: LÖVE is required for the frontend differential check; set LOVE_BIN.' >&2
-    exit 1
-  fi
   LOVE_BIN="$LOVE" node tools/check-frontend.mjs
   exit 0
 fi

@@ -152,7 +152,7 @@ do
  end
 end
 
--- Non-finite numbers, negative zero, JSON-clone let semantics, define suffixes, and JSON encoding.
+-- Non-finite numbers, negative zero, structural-clone let semantics, define suffixes, and JSON encoding.
 do
   local compiler = require('noisemaker.compiler.init')
   local values = require('noisemaker.compiler.values')
@@ -188,36 +188,39 @@ do
     assert(json.decode(json.encode(e)))
   end
 
-  -- let-bound non-finite and negative-zero values mirror JSON.parse(JSON.stringify(node))
-  for _, expr in ipairs({ '1 / 0', '-1 / 0', '0 / 0' }) do
-    local v = compileStages('search synth\nlet x = ' .. expr .. '\nnoise(scaleX: x).write(o0)\nrender(o0)')
+  -- let-bound non-finite and negative-zero values keep their sign through the structural clone
+  for _, case in ipairs({
+    { expr = '1 / 0', value = 100, message = "Argument out of range for 'scaleX' in noise() (got Infinity, clamped to 100)", identifier = 'Infinity' },
+    { expr = '-1 / 0', value = 1, message = "Argument out of range for 'scaleX' in noise() (got -Infinity, clamped to 1)", identifier = '-Infinity' },
+    { expr = '0 / 0', nan = true, message = "Argument out of range for 'scaleX' in noise() (got NaN, clamped to NaN)", identifier = '[Number]' },
+    { expr = '-0', value = 1, message = "Argument out of range for 'scaleX' in noise() (got 0, clamped to 1)", identifier = '[Number]' },
+  }) do
+    local v = compileStages('search synth\nlet x = ' .. case.expr .. '\nnoise(scaleX: x).write(o0)\nrender(o0)')
     local arg = v.plans[1].chain[1].args.scaleX
-    assert(type(arg) == 'table' and arg._varRef == 'x' and arg.value == 1, 'let ' .. expr .. ' scaleX')
+    assert(type(arg) == 'table' and arg._varRef == 'x', 'let ' .. case.expr .. ' scaleX')
+    if case.nan then assert(arg.value ~= arg.value, 'expected NaN for let ' .. case.expr)
+    else assert(arg.value == case.value, 'let ' .. case.expr .. ' scaleX value') end
     assert(#v.diagnostics == 1)
-    assert(v.diagnostics[1].message == "Argument out of range for 'scaleX' in noise() (got null, clamped to 1)", v.diagnostics[1].message)
-    assert(v.diagnostics[1].identifier == '[Number]', tostring(v.diagnostics[1].identifier))
-  end
-  do
-    local v = compileStages('search synth\nlet x = -0\nnoise(scaleX: x).write(o0)\nrender(o0)')
-    local arg = v.plans[1].chain[1].args.scaleX
-    assert(type(arg) == 'table' and arg._varRef == 'x' and arg.value == 1)
-    assert(#v.diagnostics == 1)
-    assert(v.diagnostics[1].message == "Argument out of range for 'scaleX' in noise() (got 0, clamped to 1)", v.diagnostics[1].message)
-    assert(v.diagnostics[1].identifier == '[Number]', tostring(v.diagnostics[1].identifier))
+    assert(v.diagnostics[1].message == case.message, v.diagnostics[1].message)
+    assert(v.diagnostics[1].identifier == case.identifier, tostring(v.diagnostics[1].identifier))
   end
 
-  -- let-bound null against zero/negative min preserves null with zero diagnostics
+  -- let-bound non-finite values keep their sign, so the range check reports them
   do
     local v = compileStages('search synth\nlet x = 1 / 0\nnoise(speed: x).write(o0)\nrender(o0)')
     local arg = v.plans[1].chain[1].args.speed
-    assert(type(arg) == 'table' and arg._varRef == 'x' and arg.value == values.NULL, 'let 1/0 speed')
-    assert(#v.diagnostics == 0, 'unexpected diagnostics for speed: ' .. tostring(v.diagnostics[1] and v.diagnostics[1].message))
+    assert(type(arg) == 'table' and arg._varRef == 'x' and arg.value == 100, 'let 1/0 speed')
+    assert(#v.diagnostics == 1, 'expected one diagnostic for speed')
+    assert(v.diagnostics[1].message == "Argument out of range for 'speed' in noise() (got Infinity, clamped to 100)", v.diagnostics[1].message)
+    assert(v.diagnostics[1].identifier == 'Infinity', tostring(v.diagnostics[1].identifier))
   end
   do
     local v = compileStages('search synth, filter\nlet x = 1 / 0\nnoise().adjust(brightness: x).write(o0)\nrender(o0)')
     local arg = v.plans[1].chain[2].args.brightness
-    assert(type(arg) == 'table' and arg._varRef == 'x' and arg.value == values.NULL, 'let 1/0 brightness')
-    assert(#v.diagnostics == 0, 'unexpected diagnostics for brightness')
+    assert(type(arg) == 'table' and arg._varRef == 'x' and arg.value == 10, 'let 1/0 brightness')
+    assert(#v.diagnostics == 1, 'expected one diagnostic for brightness')
+    assert(v.diagnostics[1].message == "Argument out of range for 'brightness' in adjust() (got Infinity, clamped to 10)", v.diagnostics[1].message)
+    assert(v.diagnostics[1].identifier == 'Infinity', tostring(v.diagnostics[1].identifier))
   end
 
   -- Direct and let-bound compile-time define suffixes and negative-zero preservation/normalization
@@ -246,26 +249,26 @@ do
   do
     local v, e = compileStages('search synth\nlet x = 1 / 0\nnoise(loopOffset: x).write(o0)\nrender(o0)')
     assert(#v.diagnostics == 0)
-    assert(v.plans[1].chain[1].args.loopOffset.value == values.NULL)
-    assert(e.passes[1].program == 'node_0_noise__NOISE_TYPE_10', tostring(e.passes[1].program))
+    assert(v.plans[1].chain[1].args.loopOffset.value == math.huge)
+    assert(e.passes[1].program == 'node_0_noise__LOOP_OFFSET_Infinity__NOISE_TYPE_10', tostring(e.passes[1].program))
     assert(json.decode(json.encode(e)))
   end
   do
     local v, e = compileStages('search synth\nlet x = -0\nnoise(loopOffset: x).write(o0)\nrender(o0)')
     assert(#v.diagnostics == 0)
     local val = v.plans[1].chain[1].args.loopOffset.value
-    assert(val == 0 and not isNegZero(val), 'let -0 should normalize to +0')
+    assert(val == 0 and isNegZero(val), 'let -0 should keep its sign')
     assert(e.passes[1].program == 'node_0_noise__LOOP_OFFSET_0__NOISE_TYPE_10', tostring(e.passes[1].program))
   end
 
-  -- Color, automation, and condition diagnostics/evaluation for non-finite and let-null values
+  -- Color, automation, and condition diagnostics/evaluation for non-finite and let-bound values
   do
     local v = compileStages('search synth\nlet x = 1 / 0\nsolid(color: x).write(o0)\nrender(o0)')
-    assert(#v.diagnostics == 1 and v.diagnostics[1].identifier == '[Number]', tostring(v.diagnostics[1] and v.diagnostics[1].identifier))
+    assert(#v.diagnostics == 1 and v.diagnostics[1].identifier == 'Infinity', tostring(v.diagnostics[1] and v.diagnostics[1].identifier))
   end
   do
     local v = compileStages('search synth\nlet x = 1 / 0\nnoise(scaleX: osc(min: x)).write(o0)\nrender(o0)')
-    assert(#v.diagnostics == 1 and v.diagnostics[1].identifier == '[Number]' and v.diagnostics[1].message == "osc() min must resolve to a finite number: '[Number]'", tostring(v.diagnostics[1] and v.diagnostics[1].message))
+    assert(#v.diagnostics == 1 and v.diagnostics[1].identifier == 'Infinity' and v.diagnostics[1].message == "osc() min must resolve to a finite number: 'Infinity'", tostring(v.diagnostics[1] and v.diagnostics[1].message))
   end
   do
     local v = compileStages('search synth\nnoise(scaleX: osc(min: 1 / 0)).write(o0)\nrender(o0)')
@@ -278,7 +281,7 @@ do
   end
   do
     local v = compileStages('search synth\nlet x = 1 / 0\nnoise(scaleX: audio(band: x)).write(o0)\nrender(o0)')
-    assert(#v.diagnostics == 1 and v.diagnostics[1].identifier == '[Number]' and v.diagnostics[1].message == "audio() band must resolve to an integer from 0 to 4 (got null): '[Number]'", tostring(v.diagnostics[1] and v.diagnostics[1].message))
+    assert(#v.diagnostics == 1 and v.diagnostics[1].identifier == 'Infinity' and v.diagnostics[1].message == 'audio() band must resolve to an integer from 0 to 4 (got Infinity)', tostring(v.diagnostics[1] and v.diagnostics[1].message))
     assert(v.plans[1].chain[1].args.scaleX.band == values.UNDEFINED, 'invalid let-bound audio() band must stay present as undefined')
   end
   do
@@ -287,12 +290,12 @@ do
   end
   do
     local v = compileStages('search synth\nlet x = 1 / 0\nnoise(scaleX: audio(band: low, channel: x)).write(o0)\nrender(o0)')
-    assert(#v.diagnostics == 1 and v.diagnostics[1].identifier == '[Number]' and v.diagnostics[1].message == "audio() channel must be a positive integer from 1 to 32 (got Number): '[Number]'", tostring(v.diagnostics[1] and v.diagnostics[1].message))
+    assert(#v.diagnostics == 1 and v.diagnostics[1].identifier == 'Infinity' and v.diagnostics[1].message == 'audio() channel must be a positive integer from 1 to 32 (got Infinity)', tostring(v.diagnostics[1] and v.diagnostics[1].message))
   end
   do
     local v1 = compiler.validate(compiler.parse(compiler.lex('search synth\nif (0 / 0) { noise().write(o0) }\nrender(o0)')))
     local v2 = compiler.validate(compiler.parse(compiler.lex('search synth\nlet x = 1 / 0\nif (x) { noise().write(o0) }\nrender(o0)')))
-    assert(v1.plans[1].cond == false and v2.plans[1].cond == false, 'non-finite if condition must clone to null/false')
+    assert(v1.plans[1].cond == true and v2.plans[1].cond == true, 'non-finite if condition stays truthy')
   end
   do
     local negMul = compileStages('search synth\nnoise(loopOffset: 0 * -1).write(o0)\nrender(o0)')

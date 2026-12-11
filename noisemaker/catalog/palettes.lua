@@ -1,4 +1,4 @@
--- Generated from 39bbd2a85f4f62197830e151175f2d7d8855082b; run node tools/import-palettes.mjs to refresh.
+-- Generated from 70f83c893c80ce800b952e168acddff8469688fe; run node tools/import-palettes.mjs to refresh.
 return {
   [1] = { paletteOffset={ 0.93, 0.97, 0.52 }, paletteAmp={ 0.76, 0.88, 0.37 }, paletteFreq={ 1, 1, 1 }, palettePhase={ 0.21, 0.41, 0.56 }, paletteMode=3 },
   [2] = { paletteOffset={ 0.5, 0.5, 0.5 }, paletteAmp={ 0.56851584, 0.7740668, 0.23485267 }, paletteFreq={ 1, 1, 1 }, palettePhase={ 0.727029, 0.08039695, 0.10427457 }, paletteMode=3 },
