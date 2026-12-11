@@ -2,7 +2,7 @@
   "version": 1,
   "cases": {
     "boundary-filter_fibers__alpha_max": {
-      "authority": "0c96a71abdf2808309865741390d8dec71b87ba4",
+      "authority": "39bbd2a85f4f62197830e151175f2d7d8855082b",
       "protocol": {
         "width": 257,
         "height": 129,
@@ -38,7 +38,7 @@
       ]
     },
     "upstream-filter_fibers": {
-      "authority": "0c96a71abdf2808309865741390d8dec71b87ba4",
+      "authority": "39bbd2a85f4f62197830e151175f2d7d8855082b",
       "protocol": {
         "width": 64,
         "height": 64,
