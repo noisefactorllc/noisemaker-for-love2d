@@ -1,5 +1,6 @@
 /parity/out/
 /parity/.cache/
+/parity/results/
 *.love
 /dist/
 .DS_Store

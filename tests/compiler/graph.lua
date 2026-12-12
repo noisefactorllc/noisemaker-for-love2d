@@ -341,6 +341,12 @@ do
     assert(v.diagnostics[1].message == "Argument out of range for 'scaleX' in noise() (got 0, clamped to 1)", v.diagnostics[1].message)
     assert(v.diagnostics[1].identifier == '[Number]', tostring(v.diagnostics[1].identifier))
   end
+  do
+    local v = compileStages('search synth, filter\nlet x = -0\nnoise().adjust(brightness: x).write(o0)\nrender(o0)')
+    local arg = v.plans[1].chain[2].args.brightness
+    assert(type(arg) == 'table' and arg._varRef == 'x' and isNegZero(arg.value),
+      'a let-bound -0 keeps its sign through the clone on a float parameter')
+  end
 
   -- Discrete integers reject the value; floats restore their finite default.
   do

@@ -192,6 +192,53 @@ do
   assert(hasCode(vBig.diagnostics, 'S016', 'error'), 'expected S016 for 2^24')
 end
 
+-- 4b. Authored integer functions resolve from the frame state (W25 wave A)
+do
+  assert(discreteInt.coerce(-16777216, -10, 10, true).value == -10, 'a post-clamp check accepts a value that clamps into range')
+  assert(not discreteInt.coerce(16777216, nil, nil, true).ok, 'a post-clamp check rejects |value| >= 2^24 without bounds')
+  assert(not discreteInt.coerce(0 / 0, 10, 10, true).ok, 'a post-clamp check still rejects non-finite values')
+
+  local rendererMod = require('noisemaker.runtime.renderer')
+  local function seamlessPass(graph)
+    for _, pass in ipairs(graph.passes or {}) do if pass.effectFunc == 'seamless' then return pass end end
+  end
+  for _, case in ipairs({
+    { expression = 'frame', first = 3, next = 10 },
+    { expression = '() => frame + 0.5', first = 4, next = 10 },
+    { expression = 'seed', first = 5, next = 5 },
+    { expression = '() => seed + 1', first = 6, next = 6 },
+  }) do
+    local graph = assert(compiler.compile('search synth, filter\nseed 5\nsolid().seamless(repeat: ' .. case.expression .. ').write(o0)\nrender(o0)'))
+    local pass = assert(seamlessPass(graph), 'expected a seamless pass for ' .. case.expression)
+    local authored = pass.uniforms['repeat']
+    assert(type(authored) == 'table' and type(authored.fn) == 'function', 'the authored integer function must stay on the pass')
+    local first = rendererMod._resolved({ graph = graph }, pass, 0, { frame = 3 }, {})
+    assert(first['repeat'] == case.first, case.expression .. ' with frame 3 resolved ' .. tostring(first['repeat']))
+    local clamped = rendererMod._resolved({ graph = graph }, pass, 0, { frame = discreteInt.EXACT_INT_LIMIT }, {})
+    assert(clamped['repeat'] == case.next, case.expression .. ' at 2^24 resolved ' .. tostring(clamped['repeat']))
+    assert(pass.uniforms['repeat'] == authored, 'resolving must not rewrite the authored value')
+  end
+
+  local seededGraph = assert(compiler.compile('search synth, filter\nseed 5\nsolid().seamless(repeat: () => seed + 1).write(o0)\nrender(o0)'))
+  local seededPass = assert(seamlessPass(seededGraph))
+  local frameSeeded = rendererMod._resolved({ graph = seededGraph }, seededPass, 0, { seed = 9 }, {})
+  assert(frameSeeded['repeat'] == 10, 'a frame state seed takes the place of the authoring seed (got ' .. tostring(frameSeeded['repeat']) .. ')')
+
+  local oversized = { id = 'oversized', uniforms = { ['repeat'] = { fn = function() return 16777216 end } }, uniformSpecs = { ['repeat'] = { type = 'int' } } }
+  assert(not pcall(rendererMod._resolved, { graph = {} }, oversized, 0, {}, {}), 'an integer function above 2^24 must raise')
+
+  local sizingFunction = { fn = function() return 4096 end, min = 1, max = 10000 }
+  local inheritingPass = { id = 'inheriting', uniforms = { stateSize = sizingFunction }, uniformSpecs = { stateSize = { type = 'int', min = 1, max = 10000 } }, inheritsStateSize = true }
+  assert(rendererMod._resolved({ graph = {} }, inheritingPass, 0, {}, {}).stateSize == sizingFunction,
+    'an inherited stateSize keeps its authored sizing function')
+  local chainPass = { id = 'chain', uniforms = { stateSize = sizingFunction }, uniformSpecs = { stateSize = { type = 'int', min = 1, max = 10000 } }, scopedParams = { stateSize = 'stateSize_chain_0' } }
+  assert(rendererMod._resolved({ graph = {} }, chainPass, 0, {}, {}).stateSize == sizingFunction,
+    'a chain-scoped stateSize keeps its authored sizing function')
+  local uniformPass = { id = 'uniform', uniforms = { stateSize = sizingFunction }, uniformSpecs = { stateSize = { type = 'int', min = 1, max = 10000 } } }
+  assert(rendererMod._resolved({ graph = {} }, uniformPass, 0, {}, {}).stateSize == 4096,
+    'a plain integer function resolves for upload')
+end
+
 -- 5. Element _id: validation, S010 duplicate handling, id_<id>@<op> state/sizing keys
 do
   local badId = compiler.validate(compiler.parse(compiler.lex('search synth\nlet x = "a"\nnoise(_id: x).write(o0)\nrender(o0)')))

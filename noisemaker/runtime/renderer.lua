@@ -262,6 +262,19 @@ function Renderer:_retireFullscreenMeshes()
  for _,resource in ipairs(self.owned) do if not retired[resource] then kept[#kept+1]=resource end end
  self.owned=kept
 end
+-- Upstream pipeline.isRuntimeIntegerFunction: an authored integer function on a
+-- 2.x graph resolves from the frame state instead of uploading the function.
+local function isRuntimeIntegerFunction(value,spec,legacy1x)
+ return spec~=nil and spec.type=='int' and type(value)=='table' and type(value.fn)=='function' and not legacy1x
+end
+-- Texture sizing uses scoped defaults at allocation. Evaluating a sizing
+-- function here would give passes a size the texture does not have.
+local function sizesTexture(pass,name)
+ if pass.scopedParams and pass.scopedParams[name]~=nil then return true end
+ if name=='stateSize' and pass.inheritsStateSize then return true end
+ if name=='volumeSize' and pass.inheritsVolumeSize then return true end
+ return false
+end
 function Renderer:_resolved(pass,time,globals,external)
  local uniforms=copy(pass.uniforms)
  local automation=package.loaded['noisemaker.runtime.automation']
@@ -272,7 +285,18 @@ function Renderer:_resolved(pass,time,globals,external)
  local autoCtx = legacy1x and { legacy1x = true } or nil
  for _,name in ipairs(keys(pass.uniforms)) do
   local value=uniforms[name]
-  if automation and automation.resolve then uniforms[name]=automation.resolve(value,time,pass.uniformSpecs and pass.uniformSpecs[name],external,autoCtx)
+  local spec=pass.uniformSpecs and pass.uniformSpecs[name]
+  if isRuntimeIntegerFunction(value,spec,legacy1x) and not sizesTexture(pass,name) then
+   -- `time` is already normalized 0..1 by the caller; the function reads the
+   -- frame state, so seeking and export stay independent of frame order.
+   local resolved=value.fn(globals)
+   local discreteInt=require('noisemaker.compiler.discrete_int')
+   local coerced=discreteInt.coerce(resolved,spec.min,spec.max,true)
+   if not coerced.ok then
+    error('Automation value for integer parameter must be finite and within |round(value)| < 2^24 (got '..tostring(resolved)..')',0)
+   end
+   uniforms[name]=coerced.value
+  elseif automation and automation.resolve then uniforms[name]=automation.resolve(value,time,spec,external,autoCtx)
   elseif type(value)=='table' and not values.isArray(value) and (#value==0) then fail('ERR_AUTOMATION','Automation evaluator unavailable',{pass=pass.id,uniform=name}) end
  end
  return uniforms

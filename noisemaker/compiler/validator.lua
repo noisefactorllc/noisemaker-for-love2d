@@ -46,13 +46,12 @@ local function copy(value)
 end
 
 -- Mirrors JavaScript JSON.parse(JSON.stringify(node)) used by upstream validator.clone():
--- non-finite numbers become NULL, -0 normalizes to +0, and UNDEFINED omits object keys
+-- non-finite numbers become NULL, -0 keeps its sign, and UNDEFINED omits object keys
 -- or becomes NULL inside arrays.
 local function jsonClone(value)
   local t = type(value)
   if t == 'number' then
     if value ~= value or value == math.huge or value == -math.huge then return NULL end
-    if value == 0 then return 0 end
     return value
   end
   if t ~= 'table' or value == NULL or value == values.UNDEFINED then return value end
@@ -248,7 +247,19 @@ local function enumValue(path, symbols)
   return nil
 end
 
-local function resolveArg(node, def, effectName, symbols, diagnostic)
+local function expressionReferencesSeed(node, seen)
+  if type(node) ~= 'table' then return false end
+  seen = seen or {}
+  if seen[node] then return false end
+  seen[node] = true
+  if node.kind == 'ident' and node.name == 'seed' then return true end
+  for _, value in pairs(node) do
+    if expressionReferencesSeed(value, seen) then return true end
+  end
+  return false
+end
+
+local function resolveArg(node, def, effectName, symbols, diagnostic, callSeed)
   local kind = def.type == 'vec4' and 'color' or def.type
   node = substituteSymbol(node, symbols, diagnostic)
   if node and node.type == 'ArrayLiteral' then
@@ -382,8 +393,31 @@ local function resolveArg(node, def, effectName, symbols, diagnostic)
     return copy(def.default)
   end
   if node and node.type == 'Func' then
-    local fn,err=require('noisemaker.compiler.expressions').compile(node.src)
-    if not fn then diagnostic('S001',node,"Invalid function for '" .. def.name .. "': '" .. tostring(node.src):sub(1,50) .. "'"); return copy(def.default) end
+    local expressions = require('noisemaker.compiler.expressions')
+    local ast, err = expressions.parse(node.src)
+    if not ast then diagnostic('S001',node,"Invalid function for '" .. def.name .. "': '" .. tostring(node.src):sub(1,50) .. "'"); return copy(def.default) end
+    local fn
+    if kind == 'int' then
+      -- An integer function reads the authoring seed when the frame state has none,
+      -- as upstream supplies the call seed to the compiled integer function.
+      local base = function(state) return expressions.evaluateAst(ast, state) end
+      if ast.kind == 'ident' and ast.name == 'seed' then
+        fn = function(state)
+          local value = type(state) == 'table' and state.seed or nil
+          if value == nil then value = callSeed end
+          return value
+        end
+      elseif expressionReferencesSeed(ast) then
+        fn = function(state)
+          if type(state) == 'table' and state.seed ~= nil then return base(state) end
+          return base(setmetatable({ seed = callSeed }, { __index = type(state) == 'table' and state or {} }))
+        end
+      else
+        fn = base
+      end
+    else
+      fn = function(state) return expressions.evaluateAst(ast, state) end
+    end
     return {fn=fn,min=def.min,max=def.max,_ast=copy(node)}
   end
   if node and (node.type == 'Oscillator' or node.type == 'Midi' or node.type == 'Audio') then
@@ -391,7 +425,17 @@ local function resolveArg(node, def, effectName, symbols, diagnostic)
   end
   if node and node.type == 'Ident' and stateValues[node.name] and not (def.choices and type(def.choices[node.name]) == 'number') then
     local key=node.name
-    return {fn=function(state) return state[key] end,min=def.min,max=def.max,_ast=copy(node)}
+    local fn
+    if kind == 'int' and key == 'seed' then
+      fn = function(state)
+        local value = type(state) == 'table' and state.seed or nil
+        if value == nil then value = callSeed end
+        return value
+      end
+    else
+      fn = function(state) return state[key] end
+    end
+    return {fn=fn,min=def.min,max=def.max,_ast=copy(node)}
   end
   local number
   if node and node.type == 'Number' then number = node.value
@@ -1111,8 +1155,8 @@ function M.validate(ast)
                   for _,nestedStep in ipairs(nestedPlan.chain) do chain[#chain+1]=nestedStep end
                   if nestedPlan.final~=NULL then value={kind='temp',index=nestedPlan.final} end
                 end
-                if not value then value=resolveArg(nil,def,call.name,symbols,diagnostic) end
-              else value, source = resolveArg(node,def,call.name,symbols,diagnostic) end
+                if not value then value=resolveArg(nil,def,call.name,symbols,diagnostic,callSeed) end
+              else value, source = resolveArg(node,def,call.name,symbols,diagnostic,callSeed) end
               if value == nil and def.defaultFrom and args[def.defaultFrom] ~= nil then value = copy(args[def.defaultFrom]) end
               if value ~= nil then args[def.name] = value end
               if source then argSources=argSources or {}; argSources[def.name]=source end

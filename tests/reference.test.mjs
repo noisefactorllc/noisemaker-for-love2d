@@ -201,7 +201,9 @@ test('reference export is deterministic and includes independent compiler stages
   const functionCase = first.cases.find(item => item.id === 'function-behavior')
   const octaveProbe = functionCase.stages.validate.plans[0].chain[0].args.octaves.fn
   assert.equal(octaveProbe.$type, 'functionProbe')
-  assert.match(octaveProbe.source, /Math\.sin\(time\)/)
+  // The locked integer function compiles through the seed-aware wrapper, which
+  // holds the authored expression inside the evaluated state.
+  assert.match(octaveProbe.source, /\(state\) => evaluate\(state, callSeed\)/)
   assert.deepEqual(octaveProbe.evaluations.map(item => item.status), ['returned', 'returned', 'returned', 'returned'])
   assert.notEqual(octaveProbe.evaluations[0].value, octaveProbe.evaluations[1].value)
 })

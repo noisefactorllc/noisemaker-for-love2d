@@ -257,10 +257,20 @@ local function evaluate(node,state)
   end
   error('unsupported expression node')
 end
-function M.compile(source)
+-- Expose the parsed expression so an integer function can be evaluated with
+-- the authoring seed in scope, as upstream compiles that function with a seed.
+function M.parse(source)
   if type(source)~='string' then return nil,{code='S001',stage='semantic',severity='error',message='Dynamic expression source must be a string'} end
   local ok,ast=pcall(function() return parse(tokenize(source)) end)
   if not ok then return nil,{code='S001',stage='semantic',severity='error',message="Invalid function expression: '"..source:sub(1,50).."'",detail=tostring(ast)} end
+  return ast
+end
+function M.evaluateAst(ast,state)
+  return evaluate(ast,state or {})
+end
+function M.compile(source)
+  local ast,err=M.parse(source)
+  if not ast then return nil,err end
   return function(state) return evaluate(ast,state or {}) end
 end
 function M.evaluate(source,state)

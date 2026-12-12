@@ -28,25 +28,27 @@ local function isExactIntegerBound(x)
 end
 
 -- Coerce a numeric value for a discrete integer parameter.
+-- Authored numeric inputs are checked before clamping. Evaluated frame values
+-- are checked after rounding and clamping because only the result is uploaded.
 -- Returns: { ok = true, value = clamped, rounded = rounded, clamped = (clamped ~= rounded) }
 -- or       { ok = false, reason = 'non_finite' | 'out_of_exact_range', rounded = rounded }
-function M.coerce(value, minVal, maxVal)
+function M.coerce(value, minVal, maxVal, validateClampedResult)
   if not isFiniteNumber(value) then
     return { ok = false, reason = 'non_finite' }
-  end
-  if value <= -LIMIT or value >= LIMIT then
-    return { ok = false, reason = 'out_of_exact_range', rounded = value }
   end
   local rounded = M.jsRound(value)
   if rounded == nil then
     return { ok = false, reason = 'non_finite' }
   end
-  if rounded <= -LIMIT or rounded >= LIMIT then
+  if not validateClampedResult and (value <= -LIMIT or value >= LIMIT or rounded <= -LIMIT or rounded >= LIMIT) then
     return { ok = false, reason = 'out_of_exact_range', rounded = rounded }
   end
   local clamped = rounded
   if isExactIntegerBound(minVal) and clamped < minVal then clamped = minVal end
   if isExactIntegerBound(maxVal) and clamped > maxVal then clamped = maxVal end
+  if clamped <= -LIMIT or clamped >= LIMIT then
+    return { ok = false, reason = 'out_of_exact_range', rounded = rounded }
+  end
   if clamped == 0 then clamped = 0 end
   return { ok = true, value = clamped, rounded = rounded, clamped = clamped ~= rounded }
 end
