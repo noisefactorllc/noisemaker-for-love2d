@@ -222,7 +222,21 @@ do
   local seededGraph = assert(compiler.compile('search synth, filter\nseed 5\nsolid().seamless(repeat: () => seed + 1).write(o0)\nrender(o0)'))
   local seededPass = assert(seamlessPass(seededGraph))
   local frameSeeded = rendererMod._resolved({ graph = seededGraph }, seededPass, 0, { seed = 9 }, {})
-  assert(frameSeeded['repeat'] == 10, 'a frame state seed takes the place of the authoring seed (got ' .. tostring(frameSeeded['repeat']) .. ')')
+  assert(frameSeeded['repeat'] == 10, 'a numeric frame seed shadows the call seed in an authored function (got ' .. tostring(frameSeeded['repeat']) .. ')')
+
+  -- A non-numeric frame entry still shadows the call seed, as `with(state)` does.
+  local identGraph = assert(compiler.compile('search synth, filter\nseed 5\nsolid().seamless(repeat: () => seed).write(o0)\nrender(o0)'))
+  local identPass = assert(seamlessPass(identGraph))
+  local identArg = assert(identPass.uniforms['repeat'])
+  assert(identArg.fn({ seed = '7' }) == '7', 'a string frame seed shadows the call seed in an authored function')
+
+  -- The renderer's flat global map holds authored pass values, so the frame state
+  -- can carry a function under `seed`. A function-valued entry is a pass value, not a
+  -- frame seed, so the authored function reads the call seed.
+  local collidedGraph = assert(compiler.compile('search synth, filter\nseed 5\nnoise(seed: () => seed + 1).write(o0)\nrender(o0)'))
+  local collidedArg = assert(collidedGraph.passes[1].uniforms.seed)
+  local collided = assert(collidedArg.fn({ seed = collidedArg, time = 0 }))
+  assert(collided == 6, 'a function-valued seed entry falls back to the call seed (got ' .. tostring(collided) .. ')')
 
   local oversized = { id = 'oversized', uniforms = { ['repeat'] = { fn = function() return 16777216 end } }, uniformSpecs = { ['repeat'] = { type = 'int' } } }
   assert(not pcall(rendererMod._resolved, { graph = {} }, oversized, 0, {}, {}), 'an integer function above 2^24 must raise')

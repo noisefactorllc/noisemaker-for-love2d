@@ -398,22 +398,21 @@ local function resolveArg(node, def, effectName, symbols, diagnostic, callSeed)
     if not ast then diagnostic('S001',node,"Invalid function for '" .. def.name .. "': '" .. tostring(node.src):sub(1,50) .. "'"); return copy(def.default) end
     local fn
     if kind == 'int' then
-      -- An integer function reads the authoring seed when the frame state has none,
-      -- as upstream supplies the call seed to the compiled integer function.
-      local base = function(state) return expressions.evaluateAst(ast, state) end
-      if ast.kind == 'ident' and ast.name == 'seed' then
+      -- Upstream compiles an integer function as `with(state){ return ...; }` and
+      -- passes the call seed as `seed`. A `seed` entry in the frame state shadows the
+      -- passed value, as `with` puts the object first in the scope chain. The
+      -- renderer's flat global map also holds authored pass values, so an entry that
+      -- holds a function is a pass value, not a frame seed.
+      if expressionReferencesSeed(ast) then
         fn = function(state)
-          local value = type(state) == 'table' and state.seed or nil
-          if value == nil then value = callSeed end
-          return value
-        end
-      elseif expressionReferencesSeed(ast) then
-        fn = function(state)
-          if type(state) == 'table' and state.seed ~= nil then return base(state) end
-          return base(setmetatable({ seed = callSeed }, { __index = type(state) == 'table' and state or {} }))
+          local entryType = type(state) == 'table' and type(state.seed) or nil
+          if entryType == 'number' or entryType == 'string' or entryType == 'boolean' then
+            return expressions.evaluateAst(ast, state)
+          end
+          return expressions.evaluateAst(ast, setmetatable({ seed = callSeed }, { __index = type(state) == 'table' and state or {} }))
         end
       else
-        fn = base
+        fn = function(state) return expressions.evaluateAst(ast, state) end
       end
     else
       fn = function(state) return expressions.evaluateAst(ast, state) end
@@ -428,9 +427,12 @@ local function resolveArg(node, def, effectName, symbols, diagnostic, callSeed)
     local fn
     if kind == 'int' and key == 'seed' then
       fn = function(state)
-        local value = type(state) == 'table' and state.seed or nil
-        if value == nil then value = callSeed end
-        return value
+        -- Upstream reads `state.seed ?? callSeed`, so any non-nullish frame entry wins.
+        -- The renderer's flat global map also holds authored pass values, so an entry
+        -- that holds a function is a pass value, not a frame seed.
+        local entry = type(state) == 'table' and state.seed or nil
+        if entry == nil or type(entry) == 'function' then return callSeed end
+        return entry
       end
     else
       fn = function(state) return state[key] end
