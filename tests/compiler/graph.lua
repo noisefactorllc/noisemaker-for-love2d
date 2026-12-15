@@ -442,4 +442,52 @@ do
     assert(literal.diagnostics[1].code == 'S001' and literal.diagnostics[1].message == "Unknown effect: 'adjust'",
       tostring(literal.diagnostics[1] and literal.diagnostics[1].message))
   end
+
+  -- A let-bound mixer.blendMode alias validates by the starter status of its effect.
+  do
+    local registry = require('noisemaker.catalog.registry')
+    local source = 'search synth, mixer\nlet b = blendMode\nnoise().b(tex: noise(3)).write(o0)\nrender(o0)'
+
+    local function assertCompiled(label)
+      local v = validateSource(source)
+      assert(#v.diagnostics == 0, label .. ': ' .. tostring(v.diagnostics[1] and v.diagnostics[1].message))
+      assert(v.plans[1].chain[1].op == 'synth.noise' and v.plans[1].chain[1].args.type == 10)
+      assert(v.plans[1].chain[2].op == 'synth.noise' and v.plans[1].chain[2].args.type == 3)
+      assert(v.plans[1].chain[3].op == 'mixer.blendMode')
+      assert(v.plans[1].chain[4].op == '_write')
+    end
+
+    -- Parity contract registration: mixer.blendMode takes a chain input, so its pass
+    -- inputs make it a non-starter and the alias chain compiles.
+    assertCompiled('catalog')
+
+    local effects = registry.getAllEffects()
+    local keys = { 'mixer.blendMode', 'mixer/blendMode', 'mixer/BlendMode', 'blendMode' }
+    local saved = {}
+    for _, key in ipairs(keys) do saved[key] = effects[key] end
+    local function registerOverride(change)
+      local override = {}
+      for key, value in pairs(effects['mixer.blendMode']) do override[key] = value end
+      override.shaders = { blendMode = { glsl = 'out vec4 fragColor;\nvoid main(){fragColor=vec4(1.0);}' } }
+      change(override)
+      local registered, registrationErrors = registry.registerEffect('mixer.blendMode', override)
+      assert(registered, registrationErrors and registrationErrors[1] and registrationErrors[1].message)
+    end
+
+    -- A definition starter field does not override the pass inputs outside user.
+    registerOverride(function(override) override.starter = true end)
+    assertCompiled('starter flag with chain input')
+    for _, key in ipairs(keys) do effects[key] = saved[key] end
+
+    -- A definition whose passes take no chain input is a starter, as in the authority.
+    registerOverride(function(override)
+      override.passes = { { name = 'render', program = 'blendMode', outputs = { fragColor = 'outputTex' } } }
+    end)
+    local rejected = validateSource(source)
+    for _, key in ipairs(keys) do effects[key] = saved[key] end
+    assert(#rejected.diagnostics == 1, 'expected one diagnostic, got ' .. #rejected.diagnostics)
+    assert(rejected.diagnostics[1].code == 'S005' and rejected.diagnostics[1].message == "Illegal chain structure: 'b'",
+      tostring(rejected.diagnostics[1] and rejected.diagnostics[1].message))
+    assert(rejected.diagnostics[1].identifier == 'b')
+  end
 end
