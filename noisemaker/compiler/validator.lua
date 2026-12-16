@@ -150,16 +150,23 @@ local function toSurface(node)
 end
 
 local function starter(effect)
-  -- Only a portable user definition can set starter. Other definitions follow their
-  -- pass inputs, as the reference's registerStarterOpForEffect does.
-  if effect.starter ~= nil and (effect.namespace == nil or effect.namespace == 'user') then
+  local user = effect.namespace == nil or effect.namespace == 'user'
+  if user and effect.starter ~= nil then
     return effect.starter
   end
   local passes = effect.passes or {}
   if #passes == 0 then return true end
+  local portInputs = { inputTex = true, inputTex3d = true }
+  if user then
+    portInputs.inputGeo = true
+    portInputs.inputXyz = true
+    portInputs.inputVel = true
+    portInputs.inputRgba = true
+    portInputs.src = true
+  end
   for _, pass in ipairs(passes) do
     for _, value in pairs(pass.inputs or {}) do
-      if value == 'inputTex' or value == 'inputTex3d' or type(value) == 'string' and value:match('^o[0-7]$') then
+      if portInputs[value] or type(value) == 'string' and value:match('^o[0-7]$') then
         return false
       end
     end

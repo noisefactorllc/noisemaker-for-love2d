@@ -443,7 +443,6 @@ do
       tostring(literal.diagnostics[1] and literal.diagnostics[1].message))
   end
 
-  -- A let-bound mixer.blendMode alias validates by the starter status of its effect.
   do
     local registry = require('noisemaker.catalog.registry')
     local source = 'search synth, mixer\nlet b = blendMode\nnoise().b(tex: noise(3)).write(o0)\nrender(o0)'
@@ -457,8 +456,6 @@ do
       assert(v.plans[1].chain[4].op == '_write')
     end
 
-    -- Parity contract registration: mixer.blendMode takes a chain input, so its pass
-    -- inputs make it a non-starter and the alias chain compiles.
     assertCompiled('catalog')
 
     local effects = registry.getAllEffects()
@@ -474,12 +471,10 @@ do
       assert(registered, registrationErrors and registrationErrors[1] and registrationErrors[1].message)
     end
 
-    -- A definition starter field does not override the pass inputs outside user.
     registerOverride(function(override) override.starter = true end)
     assertCompiled('starter flag with chain input')
     for _, key in ipairs(keys) do effects[key] = saved[key] end
 
-    -- A definition whose passes take no chain input is a starter, as in the authority.
     registerOverride(function(override)
       override.passes = { { name = 'render', program = 'blendMode', outputs = { fragColor = 'outputTex' } } }
     end)
@@ -489,5 +484,16 @@ do
     assert(rejected.diagnostics[1].code == 'S005' and rejected.diagnostics[1].message == "Illegal chain structure: 'b'",
       tostring(rejected.diagnostics[1] and rejected.diagnostics[1].message))
     assert(rejected.diagnostics[1].identifier == 'b')
+
+    for _, input in ipairs({ 'inputGeo', 'inputXyz', 'inputVel', 'inputRgba' }) do
+      local geo = { name = 'Geo input', namespace = 'user', func = 'geoInput', globals = {},
+        passes = { { name = 'render', program = 'main', inputs = { tex = input }, outputs = { fragColor = 'outputTex' } } },
+        shaders = { main = { glsl = 'out vec4 fragColor;\nvoid main(){fragColor=vec4(1.0);}' } } }
+      local registeredGeo, geoErrors = registry.registerEffect(geo)
+      assert(registeredGeo, geoErrors and geoErrors[1] and geoErrors[1].message)
+      local geoResult = validateSource('search user, synth\nnoise().geoInput().write(o0)\nrender(o0)')
+      for _, key in ipairs({ 'user.geoInput', 'user/Geo input', 'geoInput' }) do registry.unregisterEffect(key) end
+      assert(#geoResult.diagnostics == 0, input .. ': ' .. tostring(geoResult.diagnostics[1] and geoResult.diagnostics[1].message))
+    end
   end
 end
