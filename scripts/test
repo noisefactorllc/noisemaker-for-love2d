@@ -18,7 +18,7 @@ if [ -n "${NM_CHANGED_FILES:-}" ]; then
       parity/reference.json|parity/near-policy.json|parity/corpus.json|parity/coverage.json|\
       parity/coverage/*|parity/upstream/*|\
       noisemaker/catalog/*|noisemaker/shaders/source/*|tools/*|tests/*) ;;
-      noisemaker/compiler/*|noisemaker/runtime/*|scripts/test) compiler=1 ;;
+      noisemaker/compiler/*|noisemaker/runtime/*|noisemaker/shaders/adapter.lua|scripts/test) compiler=1 ;;
       *) focused=0 ;;
     esac
   done

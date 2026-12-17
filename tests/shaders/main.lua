@@ -157,6 +157,30 @@ void main() { fragColor = vec4(cos(number)); }
 ]]}
   assert(renamedTrig and renamedTrig.pixel)
   contains(renamedTrig.pixel, 'cos(nmNumberValue)')
+  local noiseSource = [[
+out vec4 fragColor;
+float noise2(vec2 p) { return p.x + p.y; }
+void main() { fragColor = vec4(noise2(vec2(1.0, 2.0))); }
+]]
+  local noise = assert(adapter.adapt{pixel = noiseSource, path = 'test/noise2.glsl'})
+  contains(noise.pixel, '#define noise2 nm_noise2')
+  contains(noise.pixel, 'float noise2(vec2 p) { return p.x + p.y; }')
+  contains(noise.pixel, 'vec4(noise2(vec2(1.0, 2.0)))')
+  local plain = assert(adapter.adapt{pixel = 'out vec4 fragColor;\nvoid main() { fragColor = vec4(1.0); }'})
+  absent(plain.pixel, '#define noise2')
+  local commented = assert(adapter.adapt{pixel = 'out vec4 fragColor;\n/* float noise2(vec2 p) */\nvoid main() { fragColor = vec4(1.0); }'})
+  absent(commented.pixel, '#define noise2')
+  local declaredFloat = assert(adapter.adapt{pixel = 'out vec4 fragColor;\nfloat noise2(vec2 p) { return p.x; }\nvoid main() { fragColor = vec4(noise2(vec2(1.0))); }'})
+  contains(declaredFloat.pixel, '#define noise2 nm_noise2')
+  local callOnly = assert(adapter.adapt{pixel = 'out vec4 fragColor;\nvoid main() { fragColor = vec4(noise2(vec2(1.0))); }'})
+  absent(callOnly.pixel, '#define noise2')
+  local builtinShape = assert(adapter.adapt{pixel = 'out vec4 fragColor;\nvec2 noise2(vec2 p) { return p; }\nvoid main() { fragColor = vec4(noise2(vec2(1.0))); }'})
+  contains(builtinShape.pixel, '#define noise2 nm_noise2')
+  local macroOwned = assert(adapter.adapt{pixel = '#define noise2 nm_mine\nout vec4 fragColor;\nfloat noise2(vec2 p) { return p.x; }\nvoid main() { fragColor = vec4(noise2(vec2(1.0))); }'})
+  absent(macroOwned.pixel, '#define noise2 nm_noise2')
+  local owned = assert(adapter.adapt{pixel = 'out vec4 fragColor;\nfloat nm_noise2(vec2 p) { return p.x; }\nfloat noise2(vec2 p) { return p.y; }\nvoid main() { fragColor = vec4(nm_noise2(vec2(1.0)) + noise2(vec2(1.0))); }'})
+  contains(owned.pixel, '#define noise2 nm_noise2_1')
+  contains(owned.pixel, 'float nm_noise2(vec2 p) { return p.x; }')
   print('shader adapter CPU tests passed')
 end, debug.traceback)
 if not ok then io.stderr:write(tostring(err) .. '\n') end

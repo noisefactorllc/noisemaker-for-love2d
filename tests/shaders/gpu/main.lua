@@ -141,7 +141,14 @@ function love.load()
   local pixelOk, pixelError = xpcall(qualifiedMrtPixels, debug.traceback)
   report.qualifiedMrtPixelPass = pixelOk
   if not pixelOk then report.failures[#report.failures + 1] = {program='qualified-mrt', stage='pixels', error=tostring(pixelError)} end
-  report.ok = report.pass == report.programCount and pixelOk
+  local noiseOk, noiseError = xpcall(function()
+    local adapted = assert(adapter.adapt{pixel='out vec4 fragColor;\nfloat noise2(vec2 p) { return p.x + p.y; }\nvoid main() { fragColor = vec4(noise2(vec2(1.0, 2.0))); }', path='test/noise2.glsl'})
+    local shader = assert(love.graphics.newShader(adapted.pixel))
+    shader:release()
+  end, debug.traceback)
+  report.noiseBuiltinPass = noiseOk
+  if not noiseOk then report.failures[#report.failures + 1] = {program='noise2-builtin', stage='compile', error=tostring(noiseError):sub(1,700)} end
+  report.ok = report.pass == report.programCount and pixelOk and noiseOk
   local line = 'SHADER-SWEEP ' .. json(report)
   print(line)
   local path = os.getenv('NM_SHADER_SWEEP_RESULT')

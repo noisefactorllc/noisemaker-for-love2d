@@ -309,6 +309,18 @@ local function stage(source, kind, spec)
     end
   end
   local header = '#pragma language glsl3\n'
+  local noiseBuiltinClash = false
+  local noiseReturnTypes = {vec2=true, vec3=true, vec4=true, float=true, double=true}
+  for i = 2, #code - 1 do
+    if code[i].text == 'noise2' and code[i + 1].text == '(' and noiseReturnTypes[code[i - 1].text] then
+      noiseBuiltinClash = true
+      break
+    end
+  end
+  for _, token in ipairs(tokens) do
+    if token.kind == 'directive' and token.text:find('noise2', 1, true) then noiseBuiltinClash = false; break end
+  end
+  if noiseBuiltinClash then header = header .. '#define noise2 ' .. uniqueName('nm_noise2') .. '\n' end
   local definitions, defineError = definesHeader(spec.defines)
   if not definitions then return nil, diagnostic('ERR_SHADER_DEFINE', defineError, nil, spec.path) end
   header = header .. definitions
