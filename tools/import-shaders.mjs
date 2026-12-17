@@ -15,12 +15,14 @@ const quote = value => JSON.stringify(value).replace(/[\u0080-\uffff]/g, ch => [
 const entries = {}
 const sharedEntries = {}
 const wanted = new Set()
+const storedPaths = new Map()
 for (const item of inventory.sources) {
   const isShared = item.path.startsWith('shaders/shared/') && /\.glsl$/.test(item.path)
   if (!isShared && (!item.path.startsWith('shaders/effects/') || !/\.(glsl|vert|frag)$/.test(item.path))) throw new Error(`Invalid inventory source ${item.path}`)
   const suffix = isShared ? item.path.slice('shaders/'.length) : item.path.slice('shaders/effects/'.length)
   if (suffix.split('/').includes('..')) throw new Error(`Invalid source path ${suffix}`)
-  const target = join(destination, suffix)
+  const stored = storedPaths.get(item.sha256) ?? suffix
+  const target = join(destination, stored)
   wanted.add(target)
   if (check) {
     if (!existsSync(target)) throw new Error(`Generated shader missing: ${target}`)
@@ -32,8 +34,9 @@ for (const item of inventory.sources) {
     mkdirSync(dirname(target), { recursive: true })
     if (!existsSync(target) || !readFileSync(target).equals(bytes)) writeFileSync(target, bytes)
   }
+  storedPaths.set(item.sha256, stored)
   if (isShared) {
-    sharedEntries[suffix] = {path: `noisemaker/shaders/source/${suffix}`, sha256: item.sha256, bytes: item.bytes}
+    sharedEntries[suffix] = {path: `noisemaker/shaders/source/${stored}`, sha256: item.sha256, bytes: item.bytes}
     continue
   }
   const parts = suffix.split('/')
@@ -43,7 +46,7 @@ for (const item of inventory.sources) {
   const key = `${effect}/${program}`
   entries[key] ??= {effect, program, files: {}}
   if (entries[key].files[extension]) throw new Error(`Duplicate shader stage: ${key}.${extension}`)
-  entries[key].files[extension] = {path: `noisemaker/shaders/source/${suffix}`, sha256: item.sha256, bytes: item.bytes}
+  entries[key].files[extension] = {path: `noisemaker/shaders/source/${stored}`, sha256: item.sha256, bytes: item.bytes}
 }
 const sorted = Object.fromEntries(Object.entries(entries).sort(([a], [b]) => a.localeCompare(b, 'en')))
 const manifest = {schema: 1, authority: inventory.authority, sourceCount: inventory.sources.length, programCount: Object.keys(sorted).length, programs: sorted}

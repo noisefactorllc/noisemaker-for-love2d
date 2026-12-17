@@ -718,10 +718,6 @@ function M.validate(ast)
         if type(id)=='table' and not id._letIdOrigin then letIdOrigins=letIdOrigins+1;id._letIdOrigin=letIdOrigins end
       end
     end)
-    if expr and expr.type=='Chain' and expr.chain[1] and expr.chain[1].type=='Call' then
-      local op=resolveName(expr.chain[1])
-      if op and starter(registry.getEffect(op)) then diagnostic('S006',expr.chain[1]) end
-    end
     if expr and expr.type=='Chain' and #expr.chain==1 then expr=expr.chain[1] end
     if not expr or expr == NULL or expr.type == 'Ident' and (expr.name == 'null' or expr.name == 'undefined') then
       diagnostic('S004',declaration)

@@ -72,8 +72,8 @@ function luaValue(value) {
   if (typeof value === 'string') return luaString(value)
   if (typeof value === 'boolean') return String(value)
   if (typeof value === 'number') return Object.is(value, -0) ? '-0.0' : String(value)
-  if (Array.isArray(value)) return `{ __nm_type = "array", items = { ${value.map(luaValue).join(', ')} } }`
-  return `{ __nm_type = "object", entries = { ${Object.entries(value).map(([key, child]) => `{ ${luaString(key)}, ${luaValue(child)} }`).join(', ')} } }`
+  if (Array.isArray(value)) return `{ __nm_type = "array", items = {${value.map(luaValue).join(',\n')}} }`
+  return `{ __nm_type = "object", entries = {${Object.entries(value).map(([key, child]) => `{ ${luaString(key)}, ${luaValue(child)} }`).join(',\n')}} }`
 }
 
 function stripComments(source) {
@@ -246,12 +246,28 @@ async function buildCatalog(root, lock) {
   }
   const definitionJson = `${JSON.stringify(definitions, null, 2)}\n`
   const upstreamLicense = readFileSync(join(root, 'LICENSE'), 'utf8').trimEnd().split('\n').map(line => line ? `-- ${line}` : '--').join('\n')
-  const lua = `-- Generated from ${lock.commit}; run node tools/import-catalog.mjs to refresh.\n-- Objects retain key order as entries; arrays retain their type even when empty.\n${upstreamLicense}\nreturn ${luaValue(definitions)}\n`
-  return {
+  const groups = new Map()
+  for (const [key, value] of Object.entries(definitions)) {
+    const group = key.includes('/') ? key.slice(0, key.indexOf('/')) : 'other'
+    if (!groups.has(group)) groups.set(group, [])
+    groups.get(group).push([key, value])
+  }
+  const concatenated = [...groups.values()].flat().map(([key]) => key)
+  const original = Object.keys(definitions)
+  if (concatenated.length !== original.length || concatenated.some((key, index) => key !== original[index])) {
+    throw new Error('catalog groups must keep the definitions order')
+  }
+  const groupNames = [...groups.keys()]
+  const outputs = {
     'definitions.json': definitionJson,
-    'definitions.lua': lua,
     'inventory.json': `${JSON.stringify(inventory, null, 2)}\n`,
   }
+  for (const group of groupNames) {
+    const entries = groups.get(group).map(([key, value]) => `{ ${luaString(key)}, ${luaValue(value)} }`)
+    outputs[`definitions/${group}.lua`] = `-- Generated from ${lock.commit}; run node tools/import-catalog.mjs to refresh.\n${upstreamLicense}\nreturn { entries = {\n${entries.join(',\n')}\n} }\n`
+  }
+  outputs['definitions.lua'] = `-- Generated from ${lock.commit}; run node tools/import-catalog.mjs to refresh.\n-- Objects retain key order as entries; arrays retain their type even when empty.\n-- The effects are split across noisemaker/catalog/definitions by namespace; the parts keep this order.\n${upstreamLicense}\nlocal parts = { ${groupNames.map(name => `'${name}'`).join(', ')} }\nlocal entries = {}\nfor _, name in ipairs(parts) do\n  local part = require('noisemaker.catalog.definitions.' .. name)\n  for index = 1, #part.entries do entries[#entries + 1] = part.entries[index] end\nend\nreturn { __nm_type = 'object', entries = entries }\n`
+  return outputs
 }
 
 async function main() {
@@ -270,11 +286,14 @@ async function main() {
   const outputs = await buildCatalog(root, lock)
   if (!check) mkdirSync(outputRoot, { recursive: true })
   const stale = []
-  for (const name of outputNames) {
+  for (const name of Object.keys(outputs)) {
     const path = join(outputRoot, name)
     if (check) {
       if (!existsSync(path) || readFileSync(path, 'utf8') !== outputs[name]) stale.push(name)
-    } else writeFileSync(path, outputs[name])
+    } else {
+      mkdirSync(dirname(path), { recursive: true })
+      writeFileSync(path, outputs[name])
+    }
   }
   if (stale.length) throw new Error(`stale catalog files: ${stale.join(', ')}`)
   console.log(`${check ? 'checked' : 'generated'} ${Object.keys(JSON.parse(outputs['definitions.json'])).length} effects and ${JSON.parse(outputs['inventory.json']).sources.length} shader sources`)

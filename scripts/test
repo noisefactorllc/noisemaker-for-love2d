@@ -9,22 +9,48 @@ cd "$ROOT"
 # set falls through to the full suite, which exact-source CI still runs when the
 # variable is unset.
 focused=0
+compiler=0
+catalog=1
 if [ -n "${NM_CHANGED_FILES:-}" ]; then
   focused=1
   for changed in $NM_CHANGED_FILES; do
     case "$changed" in
-      parity/reference.json|parity/near-policy.json|parity/corpus.json|\
-      noisemaker/catalog/*|noisemaker/shaders/source/*) ;;
+      parity/reference.json|parity/near-policy.json|parity/corpus.json|parity/coverage.json|\
+      parity/coverage/*|parity/upstream/*|\
+      noisemaker/catalog/*|noisemaker/shaders/source/*|tools/*|tests/*) ;;
+      noisemaker/compiler/*|noisemaker/runtime/*|scripts/test) compiler=1 ;;
       *) focused=0 ;;
     esac
   done
 fi
 if [ "$focused" -eq 1 ]; then
-  node --test --test-concurrency=2 tests/catalog.test.mjs tests/boundary.test.mjs tests/reference.test.mjs
+  node --test --test-concurrency=2 tests/catalog.test.mjs tests/boundary.test.mjs tests/reference.test.mjs \
+    tests/refusal-cases.test.mjs tests/stable-scope.test.mjs tests/authored-replay.test.mjs tests/fixture-route.test.mjs
   node tools/import-catalog.mjs --check
   node tools/import-palettes.mjs --check
   node tools/import-shaders.mjs --check
   node tools/import-corpus.mjs --check
+  LOVE=
+  if [ -n "${LOVE_BIN:-}" ]; then
+    LOVE="$LOVE_BIN"
+  elif command -v love >/dev/null 2>&1; then
+    LOVE=$(command -v love)
+  fi
+  if [ -z "$LOVE" ] && [ "$compiler" -eq 1 ]; then
+    echo 'scripts/test: LÖVE is required for native CPU checks; set LOVE_BIN.' >&2
+    exit 1
+  fi
+  if [ -n "$LOVE" ]; then
+    "$LOVE" tests/unit
+  fi
+  if [ "$compiler" -eq 1 ]; then
+    "$LOVE" tests/compiler
+    "$LOVE" tests/shaders
+    for tool in check-frontend check-portable check-automation check-inputs check-hooks check-random; do
+      LOVE_BIN="$LOVE" node "tools/$tool.mjs"
+    done
+    LOVE_BIN="$LOVE" node tools/check-graph.mjs --seeded
+  fi
   exit 0
 fi
 node --test --test-concurrency=2 tests/*.test.mjs

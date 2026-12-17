@@ -12008,6 +12008,10 @@
       "path": "parity/upstream/synth3d_shape3d.json",
       "sha256": "3a83fb063fa127681a218056439a6e88a7b0bb177cdb2306d70492c88d105bfa",
       "authority": "synth3d/shape3d/parity-case.json"
+    },
+    {
+      "path": "parity/coverage.json",
+      "sha256": "4fdc760faadb1ac26120a104c332609e450713a340cfe18c7e21cc352832e074"
     }
   ]
 }

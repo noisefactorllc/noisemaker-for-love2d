@@ -64,9 +64,9 @@ test('generated definitions preserve every upstream own data value', async () =>
 
 test('inventory counts all shader stages and identifies feature owners', () => {
   const inventory = JSON.parse(readFileSync(join(generatedRoot, 'inventory.json'), 'utf8'))
-  assert.deepEqual(inventory.counts.shaderExtensions, { frag: 8, glsl: 296, vert: 8 })
-  assert.equal(inventory.counts.definitions, 203)
-  assert.equal(inventory.sources.length, 312)
+  assert.deepEqual(inventory.counts.shaderExtensions, { frag: 8, glsl: 808, vert: 8 })
+  assert.equal(inventory.counts.definitions, 403)
+  assert.equal(inventory.sources.length, 824)
   assert.equal(inventory.effects['synth/remap'].features.uniformBlock, true)
   assert.equal(inventory.effects['filter/median'].features.halfPacking, true)
   assert.deepEqual(inventory.byFeature.halfPacking, ['filter/median'])

@@ -2,7 +2,7 @@
 // parameter of the locked catalog (type float or int, numeric min and max, no choices). Each
 // case is the effect's coverage default program, parity/coverage/<ns>_<func>.dsl, with the
 // parameter set on the effect's first call, as the shared coverage generator sets a choice.
-import {readFileSync} from 'node:fs'
+import {existsSync,readFileSync} from 'node:fs'
 import {join} from 'node:path'
 
 export function boundedNumericParameters(definitions){
@@ -58,9 +58,13 @@ export function withCallArgument(source,func,name,literal){
 
 export function boundaryCases(projectRoot,definitions){
  const cases=[]
+ const added=join(projectRoot,'parity/coverage.json')
+ const addedDefaults=existsSync(added)?JSON.parse(readFileSync(added,'utf8')):{}
  for(const {effect,name,spec} of boundedNumericParameters(definitions)){
   const stem=effect.replace('/','_')
-  const base=readFileSync(join(projectRoot,'parity/coverage',stem+'.dsl'),'utf8')
+  const path=join(projectRoot,'parity/coverage',stem+'.dsl')
+  const base=existsSync(path)?readFileSync(path,'utf8'):addedDefaults[effect]
+  if(typeof base!=='string')throw Error(`Missing coverage default program for ${effect}`)
   for(const [bound,value] of [['min',spec.min],['max',spec.max]]){
    const source=withCallArgument(base,definitions[effect].func,name,numberLiteral(value))
    if(!source)throw Error(`Cannot place ${name} in the coverage default program of ${effect}`)

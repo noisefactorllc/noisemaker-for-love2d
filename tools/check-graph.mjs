@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
@@ -29,14 +29,17 @@ if (coverageIndex >= 0 || variantIndex >= 0) {
   const files = readdirSync(directory).filter(name => name.endsWith('.dsl')).sort()
   const cases = []
   const ids = Object.keys(definitions)
-  const selected = variantIndex >= 0 ? files : ids.map(id => {
-    const prefix = id.replace('/', '_')
-    const file = files.find(file => file === `${prefix}.dsl`)
-    if (!file) throw new Error(`Missing default coverage for ${id}`)
-    return file
-  }).filter(Boolean)
+  const extrasPath = join(projectRoot, 'parity/coverage.json')
+  const extras = existsSync(extrasPath) ? JSON.parse(readFileSync(extrasPath, 'utf8')) : {}
+  const readSource = name => {
+    if (files.includes(name)) return readFileSync(join(directory, name), 'utf8')
+    const effect = name.slice(0, -4).replace('_', '/')
+    if (typeof extras[effect] === 'string') return extras[effect]
+    throw new Error(`Missing default coverage for ${effect}`)
+  }
+  const selected = variantIndex >= 0 ? files : ids.map(id => `${id.replace('/', '_')}.dsl`)
   for (const name of selected) {
-    const source = readFileSync(join(directory, name), 'utf8')
+    const source = readSource(name)
     const called = new Set([...source.matchAll(/\b([A-Za-z][A-Za-z0-9_]*)\s*\(/g)].map(match => match[1]))
     const effects = ids.filter(candidate => called.has(definitions[candidate].func))
     cases.push({ id: `coverage-${cases.length}`, source, effects })

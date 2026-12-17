@@ -165,7 +165,8 @@ function M.lex(source)
               end
             end
             add('FUNC',slice(exprStart,j):match('^%s*(.-)%s*$'),startLine,startCol,j)
-            col,i=col+j-i,j
+            line,col=srcLine,srcCol
+            i=j
           else add('LPAREN','(',startLine,startCol,i+1); i,col=i+1,col+1 end
         elseif c==46 and digit(u(i+1)) then
           local j=i+1
@@ -194,7 +195,8 @@ function M.lex(source)
           end
           if j>=n or u(j)==10 then fail('L002',string.format('Unterminated string literal at line %d col %d',line,col),i,j) end
           add('STRING',slice(i+1,j),startLine,startCol,j+1)
-          col,i=col+j-i+1,j+1
+          line,col=srcLine,srcCol
+          i=j+1
         elseif digit(c) then
           local j=i
           while j<n and digit(u(j)) do j=j+1 end

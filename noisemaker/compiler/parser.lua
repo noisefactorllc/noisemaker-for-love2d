@@ -1,7 +1,7 @@
 local values = require('noisemaker.compiler.values')
 local M = {}
 local NULL = values.NULL
-local DEFAULT_NAMESPACES = {'io','classicNoisedeck','synth','mixer','filter','render','points','synth3d','filter3d','user'}
+local DEFAULT_NAMESPACES = {'io','classicNoisedeck','synth','mixer','filter','render','points','synth3d','filter3d','vj','tiles','user'}
 local stages = {P001='parser',P002='parser',P003='parser',P004='parser',P005='parser',P006='parser',P007='parser',P008='parser',P009='parser',P010='parser',P011='parser',P012='parser',P013='parser',P014='parser'}
 local severity = {P008='warning',P009='warning',P010='warning'}
 local function set(items)
@@ -78,11 +78,11 @@ function M.parse(tokens,options)
     if kind=='osc' then
       paramOrder={'type','min','max','speed','offset','seed'}
       keywordOnly={}
-      defaults={type={type='Member',path={'oscKind','sine'}},min={type='Number',value=0},max={type='Number',value=1},speed={type='Number',value=1},offset={type='Number',value=0},seed={type='Number',value=1}}
+      defaults={type={type='Ident',name='sine'},min={type='Number',value=0},max={type='Number',value=1},speed={type='Number',value=1},offset={type='Number',value=0},seed={type='Number',value=1}}
     elseif kind=='midi' then
       paramOrder={'channel','mode','min','max','sensitivity'}
       keywordOnly={'name','id','cc','nrpn','zone','members'}
-      defaults={mode={type='Member',path={'midiMode','velocity'}},min={type='Number',value=0},max={type='Number',value=1},sensitivity={type='Number',value=1}}
+      defaults={mode={type='Ident',name='velocity'},min={type='Number',value=0},max={type='Number',value=1},sensitivity={type='Number',value=1}}
     else
       paramOrder={'band','min','max'}
       keywordOnly={'channel','name','id'}
