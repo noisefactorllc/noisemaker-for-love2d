@@ -1,4 +1,4 @@
--- Generated from 70f83c893c80ce800b952e168acddff8469688fe; run node tools/import-catalog.mjs to refresh.
+-- Generated from 8ba21378b0a064c88a7b2805abf661c8190b13dd; run node tools/import-catalog.mjs to refresh.
 -- Objects retain key order as entries; arrays retain their type even when empty.
 -- MIT License
 --

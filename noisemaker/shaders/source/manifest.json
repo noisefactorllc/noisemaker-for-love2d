@@ -2,7 +2,7 @@
   "schema": 1,
   "authority": {
     "repository": "https://github.com/noisefactorllc/noisemaker",
-    "commit": "70f83c893c80ce800b952e168acddff8469688fe"
+    "commit": "8ba21378b0a064c88a7b2805abf661c8190b13dd"
   },
   "sourceCount": 317,
   "programCount": 309,
@@ -2738,8 +2738,8 @@
       "files": {
         "frag": {
           "path": "noisemaker/shaders/source/render/pointsBillboardRender/glsl/deposit.frag",
-          "sha256": "c6981a708d7d9771eacd8e945c4d18b9f811795a4203fb91618b105719221ff1",
-          "bytes": 4271
+          "sha256": "f343b63d1df3551ef9e8cf1a02c9752a86078bd860c251831113f1b2c3c14c95",
+          "bytes": 4790
         },
         "vert": {
           "path": "noisemaker/shaders/source/render/pointsBillboardRender/glsl/deposit.vert",
