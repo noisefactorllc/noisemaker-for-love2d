@@ -15,7 +15,11 @@ compiler=0
 catalog=0
 if [ -n "${NM_CHANGED_FILES:-}" ]; then
   focused=1
-  for changed in $NM_CHANGED_FILES; do
+  # Accept a CR-terminated, "./"-prefixed or absolute form of the same path.
+  changed_list=$(printf '%s\n' "$NM_CHANGED_FILES" | tr -d '\r')
+  for changed in $changed_list; do
+    case "$changed" in ./*) changed=${changed#./} ;; esac
+    case "$changed" in "$ROOT"/*) changed=${changed#"$ROOT"/} ;; esac
     case "$changed" in
       parity/*|.nm-test-shards|scripts/test|noisemaker/shaders/source/*|\
       tests/*.test.mjs|tools/check-frontend.mjs|tools/reference.mjs) ;;
@@ -27,6 +31,11 @@ if [ -n "${NM_CHANGED_FILES:-}" ]; then
       *) focused=0 ;;
     esac
   done
+  if [ "$focused" -eq 1 ]; then
+    echo "scripts/test: focused lane (catalog=$catalog runtime=$runtime compiler=$compiler)" >&2
+  else
+    echo "scripts/test: a changed path is outside the focused lane; full suite" >&2
+  fi
 fi
 # Sharding: the test runner passes NM_SHARD_INDEX and NM_SHARD_COUNT from
 # .nm-test-shards, whose value must equal the number of shards in each map.
