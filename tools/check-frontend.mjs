@@ -29,6 +29,7 @@ for (const [name, source, options] of [
   ['unicode-column', 'search synth\n//😀\nnoise().write(o0)\nrender(o0)'],
   ['bad-astral', 'search synth\n😀'],
   ['out-of-range', 'search synth\nnoise().write(o8)'],
+  ['surface-prefix-identifiers', 'search synth\nlet o0_mix = 1\nlet s1_scale = 2\nlet s2d = 3\nlet vol1_thresh = 4\nlet geo0_scale = 5\nlet xyz0_pos = 6\nlet vel0_damp = 7\nlet rgba0_tint = 8\nlet mesh0_rot = 9\nlet o8_val = 10\nrender(o0)'],
   ['array', 'search synth\nnoise(scale: [1,2,3]).write(o0) render(o0)'],
   ['argument-comments', 'search synth\nnoise(/* seed */ seed: /* value */ 4, /* end */).write(o0) render(o0)'],
   ['array-comments', 'search synth\nnoise(scale: [/* first */ 1, 2, /* end */]).write(o0) render(o0)'],

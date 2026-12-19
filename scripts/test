@@ -12,13 +12,15 @@ cd "$ROOT"
 focused=0
 runtime=0
 compiler=0
+catalog=0
 if [ -n "${NM_CHANGED_FILES:-}" ]; then
   focused=1
   for changed in $NM_CHANGED_FILES; do
     case "$changed" in
       parity/reference.json|parity/near-policy.json|parity/corpus.json|\
-      noisemaker/catalog/*|noisemaker/shaders/source/*|scripts/test|\
+      noisemaker/shaders/source/*|scripts/test|\
       tools/check-frontend.mjs) ;;
+      noisemaker/catalog/*|tests/catalog.lua) catalog=1 ;;
       noisemaker/runtime/*|tests/runtime/cpu.lua|tests/runtime/parameters/main.lua|tests/runtime/pass_clear/*|tests/runtime/pass_viewport/*) runtime=1 ;;
       noisemaker/compiler/*|tests/compiler/*) compiler=1 ;;
       *) focused=0 ;;
@@ -46,14 +48,22 @@ if [ "$focused" -eq 1 ]; then
   if [ "$runtime" -eq 1 ] || [ "$compiler" -eq 1 ]; then
     node tools/check-graph.mjs
   fi
-  if [ "$runtime" -eq 1 ]; then
+  # The catalog validator and the portable differential read noisemaker/catalog.
+  if [ "$catalog" -eq 1 ]; then
+    LOVE_BIN="$LOVE" node tools/check-portable.mjs
+  fi
+  if [ "$catalog" -eq 1 ] || [ "$runtime" -eq 1 ]; then
     "$LOVE" tests/unit
+  fi
+  if [ "$runtime" -eq 1 ]; then
     "$LOVE" tests/runtime/pass_clear
     "$LOVE" tests/runtime/pass_viewport
     # The hooks manager lives in noisemaker/runtime: run the parameter suite and
     # the hooks lifecycle differential that exercise it for runtime changes.
     "$LOVE" tests/runtime/parameters
     LOVE_BIN="$LOVE" node tools/check-hooks.mjs
+    # The inputs differential exercises noisemaker/runtime/inputs.lua.
+    LOVE_BIN="$LOVE" node tools/check-inputs.mjs
   fi
   # The frontend differential exercises the reference lock and tools/check-frontend.mjs.
   LOVE_BIN="$LOVE" node tools/check-frontend.mjs

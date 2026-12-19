@@ -167,21 +167,22 @@ do
     return type(n) == 'number' and n == 0 and 1 / n == -math.huge
   end
 
-  -- Direct non-finite and negative-zero scaleX clamping and S002 formatting
+  -- Direct non-finite and negative-zero scaleX values: a non-finite value takes the declared
+  -- default, and a negative zero is finite, so it clamps into range and keeps its sign.
   for _, case in ipairs({
-    { expr = '1 / 0', expected = 100, got = 'Infinity', clamped = '100', ident = 'Infinity' },
-    { expr = '-1 / 0', expected = 1, got = '-Infinity', clamped = '1', ident = '-Infinity' },
-    { expr = '0 / 0', nan = true, got = 'NaN', clamped = 'NaN', ident = '[Number]' },
+    { expr = '1 / 0', expected = 75, got = 'Infinity', ident = 'Infinity' },
+    { expr = '-1 / 0', expected = 75, got = '-Infinity', ident = '-Infinity' },
+    { expr = '0 / 0', expected = 75, got = 'NaN', ident = '[Number]' },
     { expr = '-0', expected = 1, got = '0', clamped = '1', ident = '[Number]' },
   }) do
     local v, e = compileStages('search synth\nnoise(scaleX: ' .. case.expr .. ').write(o0)\nrender(o0)')
     local arg = v.plans[1].chain[1].args.scaleX
-    if case.nan then assert(arg ~= arg, 'expected NaN for ' .. case.expr)
-    else assert(arg == case.expected, 'expected ' .. tostring(case.expected) .. ' for ' .. case.expr .. ', got ' .. tostring(arg)) end
+    assert(arg == case.expected, 'expected ' .. tostring(case.expected) .. ' for ' .. case.expr .. ', got ' .. tostring(arg))
     assert(#v.diagnostics == 1, 'expected 1 diagnostic for ' .. case.expr)
     local d = v.diagnostics[1]
     assert(d.code == 'S002', d.code)
-    local expectedMsg = "Argument out of range for 'scaleX' in noise() (got " .. case.got .. ', clamped to ' .. case.clamped .. ')'
+    local expectedMsg = "Argument out of range for 'scaleX' in noise() (got " .. case.got ..
+      (case.clamped and (', clamped to ' .. case.clamped .. ')') or ', requires a finite number)')
     assert(d.message == expectedMsg, 'message mismatch for ' .. case.expr .. ': ' .. tostring(d.message))
     assert(d.identifier == case.ident, 'identifier mismatch for ' .. case.expr .. ': ' .. tostring(d.identifier))
     assert(json.decode(json.encode(v)))
@@ -190,16 +191,15 @@ do
 
   -- let-bound non-finite and negative-zero values keep their sign through the structural clone
   for _, case in ipairs({
-    { expr = '1 / 0', value = 100, message = "Argument out of range for 'scaleX' in noise() (got Infinity, clamped to 100)", identifier = 'Infinity' },
-    { expr = '-1 / 0', value = 1, message = "Argument out of range for 'scaleX' in noise() (got -Infinity, clamped to 1)", identifier = '-Infinity' },
-    { expr = '0 / 0', nan = true, message = "Argument out of range for 'scaleX' in noise() (got NaN, clamped to NaN)", identifier = '[Number]' },
+    { expr = '1 / 0', value = 75, message = "Argument out of range for 'scaleX' in noise() (got Infinity, requires a finite number)", identifier = 'Infinity' },
+    { expr = '-1 / 0', value = 75, message = "Argument out of range for 'scaleX' in noise() (got -Infinity, requires a finite number)", identifier = '-Infinity' },
+    { expr = '0 / 0', value = 75, message = "Argument out of range for 'scaleX' in noise() (got NaN, requires a finite number)", identifier = '[Number]' },
     { expr = '-0', value = 1, message = "Argument out of range for 'scaleX' in noise() (got 0, clamped to 1)", identifier = '[Number]' },
   }) do
     local v = compileStages('search synth\nlet x = ' .. case.expr .. '\nnoise(scaleX: x).write(o0)\nrender(o0)')
     local arg = v.plans[1].chain[1].args.scaleX
     assert(type(arg) == 'table' and arg._varRef == 'x', 'let ' .. case.expr .. ' scaleX')
-    if case.nan then assert(arg.value ~= arg.value, 'expected NaN for let ' .. case.expr)
-    else assert(arg.value == case.value, 'let ' .. case.expr .. ' scaleX value') end
+    assert(arg.value == case.value, 'let ' .. case.expr .. ' scaleX value')
     assert(#v.diagnostics == 1)
     assert(v.diagnostics[1].message == case.message, v.diagnostics[1].message)
     assert(v.diagnostics[1].identifier == case.identifier, tostring(v.diagnostics[1].identifier))
@@ -209,25 +209,25 @@ do
   do
     local v = compileStages('search synth\nlet x = 1 / 0\nnoise(speed: x).write(o0)\nrender(o0)')
     local arg = v.plans[1].chain[1].args.speed
-    assert(type(arg) == 'table' and arg._varRef == 'x' and arg.value == 100, 'let 1/0 speed')
+    assert(type(arg) == 'table' and arg._varRef == 'x' and arg.value == 25, 'let 1/0 speed')
     assert(#v.diagnostics == 1, 'expected one diagnostic for speed')
-    assert(v.diagnostics[1].message == "Argument out of range for 'speed' in noise() (got Infinity, clamped to 100)", v.diagnostics[1].message)
+    assert(v.diagnostics[1].message == "Argument out of range for 'speed' in noise() (got Infinity, requires a finite number)", v.diagnostics[1].message)
     assert(v.diagnostics[1].identifier == 'Infinity', tostring(v.diagnostics[1].identifier))
   end
   do
     local v = compileStages('search synth, filter\nlet x = 1 / 0\nnoise().adjust(brightness: x).write(o0)\nrender(o0)')
     local arg = v.plans[1].chain[2].args.brightness
-    assert(type(arg) == 'table' and arg._varRef == 'x' and arg.value == 10, 'let 1/0 brightness')
+    assert(type(arg) == 'table' and arg._varRef == 'x' and arg.value == 1, 'let 1/0 brightness')
     assert(#v.diagnostics == 1, 'expected one diagnostic for brightness')
-    assert(v.diagnostics[1].message == "Argument out of range for 'brightness' in adjust() (got Infinity, clamped to 10)", v.diagnostics[1].message)
+    assert(v.diagnostics[1].message == "Argument out of range for 'brightness' in adjust() (got Infinity, requires a finite number)", v.diagnostics[1].message)
     assert(v.diagnostics[1].identifier == 'Infinity', tostring(v.diagnostics[1].identifier))
   end
 
   -- Direct and let-bound compile-time define suffixes and negative-zero preservation/normalization
   for _, case in ipairs({
-    { expr = '1 / 0', suffix = '__LOOP_OFFSET_Infinity__NOISE_TYPE_10', diags = 0 },
-    { expr = '-1 / 0', suffix = '__LOOP_OFFSET_-Infinity__NOISE_TYPE_10', diags = 0 },
-    { expr = '0 / 0', suffix = '__LOOP_OFFSET_NaN__NOISE_TYPE_10', diags = 1 },
+    { expr = '1 / 0', suffix = '__LOOP_OFFSET_300__NOISE_TYPE_10', diags = 1 },
+    { expr = '-1 / 0', suffix = '__LOOP_OFFSET_300__NOISE_TYPE_10', diags = 1 },
+    { expr = '0 / 0', suffix = '__LOOP_OFFSET_300__NOISE_TYPE_10', diags = 1 },
     { expr = '-0', suffix = '__LOOP_OFFSET_0__NOISE_TYPE_10', diags = 0, negZero = true },
     { expr = '100000000000000000000', suffix = '__LOOP_OFFSET_100000000000000000000__NOISE_TYPE_10', diags = 0 },
     { expr = '1000000000000000000000', suffix = '__LOOP_OFFSET_1e+21__NOISE_TYPE_10', diags = 0 },
@@ -248,9 +248,9 @@ do
   end
   do
     local v, e = compileStages('search synth\nlet x = 1 / 0\nnoise(loopOffset: x).write(o0)\nrender(o0)')
-    assert(#v.diagnostics == 0)
-    assert(v.plans[1].chain[1].args.loopOffset.value == math.huge)
-    assert(e.passes[1].program == 'node_0_noise__LOOP_OFFSET_Infinity__NOISE_TYPE_10', tostring(e.passes[1].program))
+    assert(#v.diagnostics == 1)
+    assert(v.plans[1].chain[1].args.loopOffset.value == 300)
+    assert(e.passes[1].program == 'node_0_noise__LOOP_OFFSET_300__NOISE_TYPE_10', tostring(e.passes[1].program))
     assert(json.decode(json.encode(e)))
   end
   do

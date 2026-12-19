@@ -10,6 +10,7 @@ const {expandPalette}=await import(pathToFileURL(join(root,'shaders/src/runtime/
 const {MidiState,AudioState}=await import(pathToFileURL(join(root,'shaders/src/runtime/external-input.js')).href)
 const cases=[]
 for(let index=0;index<=56;index++) cases.push({name:`palette/${index}`,paletteIndex:index})
+for(const index of [0.5,1.5,56.5,57]) cases.push({name:`palette/${index}`,paletteIndex:index})
 const keys=Array(128).fill(0); keys[0]=127;keys[60]=80;keys[127]=32
 cases.push({name:'midi/noteGrid',inputSnapshot:{midi:{clockCount:24,channels:{'1':{keys},'3':{keys:keys.map((x,i)=>i===5?100:0)}}}}})
 cases.push({name:'audio/arrays',inputSnapshot:{audio:{low:0.2,mid:0.4,high:0.7,vol:0.5,raw:-0.25,rawReady:true,

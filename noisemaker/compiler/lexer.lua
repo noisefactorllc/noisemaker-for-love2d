@@ -81,9 +81,14 @@ function M.lex(source)
         elseif c==118 and u(i+1)==101 and u(i+2)==108 and digit(u(i+3)) then prefix,tokenType=3,'VEL_REF'
         elseif c==114 and u(i+1)==103 and u(i+2)==98 and u(i+3)==97 and digit(u(i+4)) then prefix,tokenType=4,'RGBA_REF'
         elseif c==109 and u(i+1)==101 and u(i+2)==115 and u(i+3)==104 and digit(u(i+4)) then prefix,tokenType=4,'MESH_REF' end
+        local refEnd
         if tokenType then
           local j=i+prefix
           while j<n and digit(u(j)) do j=j+1 end
+          if letter(u(j)) or u(j)==95 then tokenType=nil else refEnd=j end
+        end
+        if tokenType then
+          local j=refEnd
           local lexeme=slice(i,j)
           if tokenType=='OUTPUT_REF' and (not tokens[#tokens] or tokens[#tokens].type~='DOT') and
             not lexeme:match('^o[0-7]$') then

@@ -188,6 +188,10 @@ local function clamp(value, def)
   return value
 end
 
+local function finite(value)
+  return type(value) == 'number' and value == value and value ~= math.huge and value ~= -math.huge
+end
+
 local function enumValue(path, symbols)
   if type(path) == 'string' then
     local parts = {}
@@ -216,15 +220,20 @@ local function enumValue(path, symbols)
   return nil
 end
 
-local function resolveArg(node, def, effectName, symbols, diagnostic)
+local function resolveArg(node, def, effectName, symbols, diagnostic, args)
   local kind = def.type == 'vec4' and 'color' or def.type
   node = substituteSymbol(node, symbols, diagnostic)
   if node and node.type == 'ArrayLiteral' then
-    local result = {}
+    local result, nonFinite = {}, false
     for _, element in ipairs(node.elements or {}) do
-      if element.type == 'Number' then result[#result+1] = element.value
+      if element.type == 'Number' then
+        if not finite(element.value) then
+          diagnostic('S002', element, "Argument out of range for '" .. def.name .. "' in " .. effectName .. '() (got ' .. values.toJSString(element.value) .. ', requires a finite number)')
+          nonFinite = true
+        else result[#result+1] = element.value end
       else diagnostic('S002', element, "Array element must be a number for '" .. def.name .. "' in " .. effectName .. '()'); result[#result+1] = 0 end
     end
+    if nonFinite then return copy(def.default) end
     return result, 'array'
   end
   if kind == 'surface' then
@@ -247,16 +256,20 @@ local function resolveArg(node, def, effectName, symbols, diagnostic)
     if node then diagnostic('S001', node, 'Invalid ' .. kind .. " reference '" .. tostring(name) .. "' for '" .. def.name .. "'") end
     return def.default and {kind=prefix,name=def.default} or NULL
   end
-  if node and node.type == 'Call' and #(node.args or {}) == (node.name == 'vec2' and 2 or node.name == 'vec3' and 3 or 4) and (
-    (kind == 'vec2' and node.name == 'vec2') or
-    (kind == 'color' and node.kwargs == nil and (node.name == 'vec3' or node.name == 'vec4'))) then
+  if node and node.type == 'Call' and #(node.args or {}) == (node.name == 'vec3' and 3 or 4) and
+    kind == 'color' and node.kwargs == nil and (node.name == 'vec3' or node.name == 'vec4') then
     -- Color constructors preserve the supplied components, independently of the parameter's
     -- default length. Invalid constructor arity takes the branches below.
-    local result = {}
+    local result, nonFinite = {}, false
     for i, element in ipairs(node.args) do
-      if element.type == 'Number' then result[i] = element.value
+      if element.type == 'Number' then
+        if not finite(element.value) then
+          diagnostic('S002', element, "Argument out of range for '" .. def.name .. "' in " .. effectName .. '() (got ' .. values.toJSString(element.value) .. ', requires a finite number)')
+          nonFinite = true
+        else result[i] = element.value end
       else diagnostic('S002',element,"Argument out of range for '" .. def.name .. "' in " .. effectName .. '()'); result[i] = 0 end
     end
+    if nonFinite then return copy(def.default) end
     return result
   end
   if kind == 'color' then
@@ -265,14 +278,41 @@ local function resolveArg(node, def, effectName, symbols, diagnostic)
     elseif node and node.type ~= 'Ident' then diagnostic('S002',node,"Argument out of range for '" .. def.name .. "' in " .. effectName .. '()') end
     return copy(def.default)
   end
+  if kind == 'vec2' then
+    if node and node.type == 'String' then
+      diagnostic('S001', node, "String literal not allowed for vec2 parameter '" .. def.name .. "'")
+      return copy(def.default or {0, 0})
+    end
+    if node and node.type == 'Call' and node.name == 'vec2' and node.kwargs == nil and node.args and #node.args == 2 then
+      local result, nonFinite = {}, false
+      for i, element in ipairs(node.args) do
+        if element.type == 'Number' then
+          if not finite(element.value) then
+            diagnostic('S002', element, "Argument out of range for '" .. def.name .. "' in " .. effectName .. '() (got ' .. values.toJSString(element.value) .. ', requires a finite number)')
+            nonFinite = true
+          else result[i] = element.value end
+        else diagnostic('S002', element, "Argument out of range for '" .. def.name .. "' in " .. effectName .. '()'); result[i] = 0 end
+      end
+      if nonFinite then return copy(def.default or {0, 0}) end
+      return result
+    end
+    if node and node.type == 'Ident' and not stateValues[node.name] then diagnostic('S003', node)
+    elseif node and node.type then diagnostic('S002', node, "Argument out of range for '" .. def.name .. "' in " .. effectName .. '()') end
+    return copy(def.default or {0, 0})
+  end
   if kind == 'vec3' or kind == 'vec4' then
     local size = kind == 'vec3' and 3 or 4
     if node and node.type == 'Call' and node.name == kind and #(node.args or {}) == size then
-      local result = {}
+      local result, nonFinite = {}, false
       for i, element in ipairs(node.args) do
-        if element.type == 'Number' then result[i] = element.value
+        if element.type == 'Number' then
+          if not finite(element.value) then
+            diagnostic('S002', element, "Argument out of range for '" .. def.name .. "' in " .. effectName .. '() (got ' .. values.toJSString(element.value) .. ', requires a finite number)')
+            nonFinite = true
+          else result[i] = element.value end
         else diagnostic('S002',element,"Argument out of range for '" .. def.name .. "' in " .. effectName .. '()'); result[i] = 0 end
       end
+      if nonFinite then return copy(def.default or (size == 3 and {0,0,0} or {0,0,0,1})) end
       return result
     end
     if node and node.type == 'Color' then
@@ -350,11 +390,22 @@ local function resolveArg(node, def, effectName, symbols, diagnostic)
   end
   if type(number) == 'number' or (node and node.type == 'Number' and number == NULL) then
     if kind == 'member' then return number end
-    local bounded = clamp(number, def)
-    if bounded ~= number then diagnostic('S002',node,"Argument out of range for '" .. def.name .. "' in " .. effectName .. '() (got ' .. values.toJSString(number) .. ', clamped to ' .. values.toJSString(bounded) .. ')') end
+    local value = number
+    if not finite(value) then
+      diagnostic('S002',node,"Argument out of range for '" .. def.name .. "' in " .. effectName .. '() (got ' .. values.toJSString(value) .. ', requires a finite number)')
+      if def.defaultFrom and args and args[def.defaultFrom] ~= nil then
+        value = copy(args[def.defaultFrom])
+      else
+        value = copy(def.default)
+      end
+    else
+      local bounded = clamp(value, def)
+      if bounded ~= value then diagnostic('S002',node,"Argument out of range for '" .. def.name .. "' in " .. effectName .. '() (got ' .. values.toJSString(value) .. ', clamped to ' .. values.toJSString(bounded) .. ')') end
+      value = bounded
+    end
     -- A number that a let supplied keeps its variable name, as upstream keeps it.
-    if (node.type == 'Number' or node.type == 'Boolean') and node._varRef then return {_varRef=node._varRef,value=bounded} end
-    return bounded
+    if (node.type == 'Number' or node.type == 'Boolean') and node._varRef then return {_varRef=node._varRef,value=value} end
+    return value
   end
   if node and node.type == 'Ident' then diagnostic('S003',node)
   elseif node and node.type ~= 'Member' then diagnostic('S002',node,"Argument out of range for '" .. def.name .. "' in " .. effectName .. '()') end
@@ -575,8 +626,8 @@ function M.validate(ast)
                   for _,nestedStep in ipairs(nestedPlan.chain) do chain[#chain+1]=nestedStep end
                   if nestedPlan.final~=NULL then value={kind='temp',index=nestedPlan.final} end
                 end
-                if not value then value=resolveArg(nil,def,call.name,symbols,diagnostic) end
-              else value, source = resolveArg(node,def,call.name,symbols,diagnostic) end
+                if not value then value=resolveArg(nil,def,call.name,symbols,diagnostic,args) end
+              else value, source = resolveArg(node,def,call.name,symbols,diagnostic,args) end
               if value == nil and def.defaultFrom and args[def.defaultFrom] ~= nil then value = copy(args[def.defaultFrom]) end
               if value ~= nil then args[def.name] = value end
               if source then argSources=argSources or {}; argSources[def.name]=source end

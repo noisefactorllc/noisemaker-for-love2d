@@ -41,6 +41,26 @@ end
 local function keys(value)
   return registry.keys(value)
 end
+
+local function formatDiagnosticValue(value)
+  if type(value)=='string' then return value end
+  if value==nil or value==values.UNDEFINED then return 'undefined' end
+  if value==NULL then return 'null' end
+  if type(value)=='number' then return values.formatJSNumber(value) end
+  if type(value)=='boolean' then return value and 'true' or 'false' end
+  if type(value)=='table' then
+    if isArray(value) then
+      local parts={}
+      for i=1,#value do
+        local item=value[i]
+        parts[i]=(item==nil or item==values.UNDEFINED) and '' or formatDiagnosticValue(item)
+      end
+      return table.concat(parts,',')
+    end
+    return '[object Object]'
+  end
+  return tostring(value)
+end
 local function add(errors,message)
   errors[#errors+1]=message
 end
@@ -190,38 +210,43 @@ local function rangeBounds(spec,errors,label)
   end
 end
 
-local function enabledBy(cond,errors,label,context)
+local function enabledBy(cond,errors,label,context,visited)
+  visited=visited or {}
   if type(cond)=='string' then
     if not context.globalKeys[cond] then add(errors,label .. ": enabledBy references unknown global '" .. cond .. "'") end
     return
   end
   if not object(cond) then add(errors,label .. ': "enabledBy" must be a global name or condition object'); return end
+  if visited[cond] then add(errors,label .. ': "enabledBy" contains a cycle'); return end
+  visited[cond]=true
+  local function visit(sub) enabledBy(sub,errors,label,context,visited) end
   if cond['not']~=nil then
     checkKeys(cond,set{'not'},errors,label)
-    enabledBy(cond['not'],errors,label,context)
-    return
-  end
-  if cond['and']~=nil or cond['or']~=nil then
+    visit(cond['not'])
+  elseif cond['and']~=nil or cond['or']~=nil then
     checkKeys(cond,set{'and','or'},errors,label)
     for _,branch in ipairs({'and','or'}) do
       if cond[branch]~=nil then
         if not isArray(cond[branch]) then add(errors,label .. ': "enabledBy.'..branch..'" must be an array')
-        else for _,item in ipairs(cond[branch]) do enabledBy(item,errors,label,context) end end
+        else for _,item in ipairs(cond[branch]) do visit(item) end end
       end
     end
-    return
+  else
+    local allowed=set{'param'}
+    for op in pairs(enabledOps) do allowed[op]=true end
+    checkKeys(cond,allowed,errors,label)
+    if not nonempty(cond.param) then add(errors,label .. ': "enabledBy" requires a "param" string')
+    else
+      if not context.globalKeys[cond.param] then add(errors,label .. ": enabledBy references unknown global '" .. cond.param .. "'") end
+      local hasOp=false
+      for op in pairs(enabledOps) do if cond[op]~=nil then hasOp=true end end
+      if not hasOp then add(errors,label .. ': "enabledBy" requires one of eq/neq/lt/gt/in/notIn') end
+      for _,op in ipairs({'in','notIn'}) do
+        if cond[op]~=nil and not isArray(cond[op]) then add(errors,label .. ': "enabledBy.'..op..'" must be an array') end
+      end
+    end
   end
-  local allowed=set{'param'}
-  for op in pairs(enabledOps) do allowed[op]=true end
-  checkKeys(cond,allowed,errors,label)
-  if not nonempty(cond.param) then add(errors,label .. ': "enabledBy" requires a "param" string'); return end
-  if not context.globalKeys[cond.param] then add(errors,label .. ": enabledBy references unknown global '" .. cond.param .. "'") end
-  local hasOp=false
-  for op in pairs(enabledOps) do if cond[op]~=nil then hasOp=true end end
-  if not hasOp then add(errors,label .. ': "enabledBy" requires one of eq/neq/lt/gt/in/notIn') end
-  for _,op in ipairs({'in','notIn'}) do
-    if cond[op]~=nil and not isArray(cond[op]) then add(errors,label .. ': "enabledBy.'..op..'" must be an array') end
-  end
+  visited[cond]=nil
 end
 
 local function ui(uiValue,errors,label,context)
@@ -229,7 +254,7 @@ local function ui(uiValue,errors,label,context)
   checkKeys(uiValue,uiKeys,errors,label)
   if uiValue.label~=nil and not nonempty(uiValue.label) then add(errors,label .. ': "label" must be a non-empty string') end
   if uiValue.control~=nil and uiValue.control~=false and not uiControls[uiValue.control] then
-    add(errors,label .. ": unknown control '" .. tostring(uiValue.control) .. "'")
+    add(errors,label .. ": unknown control '" .. formatDiagnosticValue(uiValue.control) .. "'")
   end
   if uiValue.category~=nil and not nonempty(uiValue.category) then add(errors,label .. ': "category" must be a non-empty string') end
   for _,field in ipairs({'hidden','multiline','resetOnChange'}) do
@@ -252,7 +277,7 @@ local function globals(globalsValue,errors,context)
     else
       checkKeys(spec,globalKeys,errors,label)
       if not spec.type then add(errors,label .. ': Missing "type"')
-      elseif type(spec.type)~='string' or not globalTypes[spec.type] then add(errors,label .. ": Unknown type '" .. tostring(spec.type) .. "'") end
+      elseif type(spec.type)~='string' or not globalTypes[spec.type] then add(errors,label .. ": Unknown type '" .. formatDiagnosticValue(spec.type) .. "'") end
       if spec.default~=nil then defaultValue(spec,errors,label) end
       if spec.min~=nil or spec.max~=nil then rangeBounds(spec,errors,label) end
       for _,field in ipairs({'step','zero','randMin','randMax','randChance'}) do
@@ -314,12 +339,12 @@ local function textures(map,errors,containerName)
       end
       if spec.depth~=nil and (not finite(spec.depth) or spec.depth<=0) then add(errors,label .. ': "depth" must be a positive finite number') end
       if spec.format~=nil and (type(spec.format)~='string' or not formats[spec.format]) then
-        add(errors,label .. ": unknown format '"..tostring(spec.format).."'")
+        add(errors,label .. ": unknown format '"..formatDiagnosticValue(spec.format).."'")
       end
       if spec.is3D~=nil and type(spec.is3D)~='boolean' then add(errors,label .. ': "is3D" must be a boolean') end
       if spec.filter~=nil then
         if containerName~='textures3d' then add(errors,label .. ': "filter" is only supported on 3D texture specs ("textures3d")')
-        elseif spec.filter~='nearest' and spec.filter~='linear' then add(errors,label .. ": unknown filter '"..tostring(spec.filter).."' (expected 'nearest' or 'linear')") end
+        elseif spec.filter~='nearest' and spec.filter~='linear' then add(errors,label .. ": unknown filter '"..formatDiagnosticValue(spec.filter).."' (expected 'nearest' or 'linear')") end
       end
       for _,field in ipairs({'mipmaps','persistent'}) do
         if spec[field]~=nil then
@@ -358,9 +383,9 @@ local function layoutConflicts(entries,errors,label)
         local overlap=false
         for char in a.components:gmatch('.') do if b.components:find(char,1,true) then overlap=true end end
         if a.components==b.components then
-          add(errors,label .. ": duplicate layout entries '"..a.name.."' and '"..b.name.."' claim slot "..a.slot.." components '"..a.components.."'")
+          add(errors,label .. ": duplicate layout entries '"..formatDiagnosticValue(a.name).."' and '"..formatDiagnosticValue(b.name).."' claim slot "..a.slot.." components '"..a.components.."'")
         elseif overlap then
-          add(errors,label .. ': layout conflict at slot '..a.slot..": '"..a.name.."' ("..a.components..") overlaps '"..b.name.."' ("..b.components..")")
+          add(errors,label .. ': layout conflict at slot '..a.slot..": '"..formatDiagnosticValue(a.name).."' ("..a.components..") overlaps '"..formatDiagnosticValue(b.name).."' ("..b.components..")")
         end
       end
     end
@@ -429,8 +454,8 @@ local function validatePass(source,pass,index,errors,context)
   for _,field in ipairs({'name','entryPoint'}) do
     if pass[field]~=nil and not nonempty(pass[field]) then add(errors,label .. ': "'..field..'" must be a non-empty string') end
   end
-  if pass.type~=nil and not passTypes[pass.type] then add(errors,label .. ": unknown pass type '"..tostring(pass.type).."'") end
-  if pass.drawMode~=nil and not drawModes[pass.drawMode] then add(errors,label .. ": unknown drawMode '"..tostring(pass.drawMode).."'") end
+  if pass.type~=nil and not passTypes[pass.type] then add(errors,label .. ": unknown pass type '"..formatDiagnosticValue(pass.type).."'") end
+  if pass.drawMode~=nil and not drawModes[pass.drawMode] then add(errors,label .. ": unknown drawMode '"..formatDiagnosticValue(pass.drawMode).."'") end
   if pass.drawBuffers~=nil and (not integer(pass.drawBuffers) or pass.drawBuffers<1) then add(errors,label .. ': "drawBuffers" must be a positive integer') end
   if pass.count~=nil then
     if type(pass.count)=='string' then
@@ -518,8 +543,8 @@ local function validatePass(source,pass,index,errors,context)
     end
   end
   local declared={}
-  for _,name in ipairs(keys(source.textures or {})) do declared[name]=true end
-  for _,name in ipairs(keys(source.textures3d or {})) do declared[name]=true end
+  if type(source.textures)=='table' then for _,name in ipairs(keys(source.textures)) do declared[name]=true end end
+  if type(source.textures3d)=='table' then for _,name in ipairs(keys(source.textures3d)) do declared[name]=true end end
   if pass.inputs~=nil then
     if not object(pass.inputs) then add(errors,label .. ': "inputs" must be an object')
     else
