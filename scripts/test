@@ -2,7 +2,7 @@
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT"
-# Focused lane (NM_CHANGED_FILES): when the supervisor lists the candidate's changed
+# Focused lane (NM_CHANGED_FILES): when the test runner lists the candidate's changed
 # paths, run only the checks that exercise them: the tests that read the reference
 # lock, the catalog definitions and the boundary cases, the generated-artifact
 # checks; for runtime changes the graph differential plus the CPU and pass-clear
@@ -59,7 +59,7 @@ if [ "$focused" -eq 1 ]; then
   LOVE_BIN="$LOVE" node tools/check-frontend.mjs
   exit 0
 fi
-# Sharding: the supervisor passes NM_SHARD_INDEX and NM_SHARD_COUNT from
+# Sharding: the test runner passes NM_SHARD_INDEX and NM_SHARD_COUNT from
 # .nm-test-shards, whose value must equal the number of shards in this map.
 # One character per step, in step order, gives the shard that owns that step.
 # Steps are grouped by cost so that no shard carries two heavy steps.
