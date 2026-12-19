@@ -472,8 +472,14 @@ do
     end
 
     registerOverride(function(override) override.starter = true end)
-    assertCompiled('starter flag with chain input')
+    local registeredStarter = validateSource(source)
     for _, key in ipairs(keys) do effects[key] = saved[key] end
+    assert(#registeredStarter.diagnostics == 1, 'expected one diagnostic, got ' .. #registeredStarter.diagnostics)
+    assert(registeredStarter.diagnostics[1].code == 'S005' and registeredStarter.diagnostics[1].message == "Illegal chain structure: 'b'",
+      tostring(registeredStarter.diagnostics[1] and registeredStarter.diagnostics[1].message))
+    assert(registeredStarter.diagnostics[1].identifier == 'b')
+    assert(registeredStarter.diagnostics[1].location.line == 3 and registeredStarter.diagnostics[1].location.column == 9,
+      tostring(registeredStarter.diagnostics[1].location and registeredStarter.diagnostics[1].location.line))
 
     registerOverride(function(override)
       override.passes = { { name = 'render', program = 'blendMode', outputs = { fragColor = 'outputTex' } } }

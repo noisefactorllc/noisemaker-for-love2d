@@ -151,7 +151,9 @@ end
 
 local function starter(effect)
   local user = effect.namespace == nil or effect.namespace == 'user'
-  if user and effect.starter ~= nil then
+  -- An explicit registration decides the starter status of every effect, as the
+  -- reference's registerStarterOps does. Without one, the pass inputs decide it.
+  if effect.starter ~= nil then
     return effect.starter
   end
   local passes = effect.passes or {}
