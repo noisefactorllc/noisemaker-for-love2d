@@ -59,11 +59,45 @@ if [ "$focused" -eq 1 ]; then
   LOVE_BIN="$LOVE" node tools/check-frontend.mjs
   exit 0
 fi
-node --test tests/*.test.mjs
-node tools/import-catalog.mjs --check
-node tools/import-palettes.mjs --check
-node tools/import-shaders.mjs --check
-node tools/import-corpus.mjs --check
+# Sharding: the supervisor passes NM_SHARD_INDEX and NM_SHARD_COUNT from
+# .nm-test-shards, whose value must equal the number of shards in this map.
+# One character per step, in step order, gives the shard that owns that step.
+# Steps are grouped by cost so that no shard carries two heavy steps.
+# With the variables unset the entrypoint runs every step, as before.
+step_shards="0 1111111111 2222222 3333 4444"
+shard_count=${NM_SHARD_COUNT:-}
+shard_index=${NM_SHARD_INDEX:-}
+shard_total=$(printf '%s' "$step_shards" | tr -d ' ' | fold -w1 | sort -u | wc -l | tr -d ' ')
+if [ -n "$shard_count" ]; then
+  case $shard_count in ''|*[!0-9]*) echo 'scripts/test: NM_SHARD_COUNT must be a number.' >&2; exit 1 ;; esac
+  case $shard_index in ''|*[!0-9]*) echo 'scripts/test: NM_SHARD_INDEX must be a number when NM_SHARD_COUNT is set.' >&2; exit 1 ;; esac
+  if [ "$shard_count" -ne "$shard_total" ]; then
+    echo "scripts/test: NM_SHARD_COUNT $shard_count does not match .nm-test-shards ($shard_total)." >&2
+    exit 1
+  fi
+  if [ "$shard_index" -ge "$shard_count" ]; then
+    echo "scripts/test: NM_SHARD_INDEX $shard_index is outside 0..$((shard_count-1))." >&2
+    exit 1
+  fi
+fi
+step=0
+run() {
+  step=$((step+1))
+  if [ -n "$shard_count" ]; then
+    shard_of_step=$(printf '%s' "$step_shards" | tr -d ' ' | cut -c"$step")
+    if [ -z "$shard_of_step" ]; then
+      echo "scripts/test: no shard for step $step; add it to step_shards." >&2
+      exit 1
+    fi
+    [ "$shard_of_step" -eq "$shard_index" ] || return 0
+  fi
+  "$@"
+}
+run node --test tests/*.test.mjs
+run node tools/import-catalog.mjs --check
+run node tools/import-palettes.mjs --check
+run node tools/import-shaders.mjs --check
+run node tools/import-corpus.mjs --check
 # The capture tools launch a Playwright browser and require the Playwright
 # module. The CI workflow installs both before this entrypoint; a bare check
 # environment may not have any.
@@ -82,22 +116,23 @@ else
   echo 'scripts/test: LÖVE is required for native CPU checks; set LOVE_BIN.' >&2
   exit 1
 fi
-"$LOVE" tests/unit
-"$LOVE" tests/compiler
-"$LOVE" tests/shaders
-"$LOVE" tests/runtime/pass_clear
-"$LOVE" tests/runtime/pass_viewport
+export LOVE_BIN="$LOVE"
+run "$LOVE" tests/unit
+run "$LOVE" tests/compiler
+run "$LOVE" tests/shaders
+run "$LOVE" tests/runtime/pass_clear
+run "$LOVE" tests/runtime/pass_viewport
 for tool in check-frontend check-portable check-automation check-inputs check-hooks; do
-  LOVE_BIN="$LOVE" node "tools/$tool.mjs"
+  run node "tools/$tool.mjs"
 done
-LOVE_BIN="$LOVE" node tools/check-graph.mjs
-LOVE_BIN="$LOVE" node tools/check-graph.mjs --storage
-LOVE_BIN="$LOVE" node tools/check-graph.mjs --upstream
-LOVE_BIN="$LOVE" node tools/check-graph.mjs --corpus
-LOVE_BIN="$LOVE" node tools/check-graph.mjs --coverage
-LOVE_BIN="$LOVE" node tools/check-graph.mjs --variants
-LOVE_BIN="$LOVE" node tools/check-graph.mjs --boundary
-LOVE_BIN="$LOVE" node tools/check-capture.mjs
-LOVE_BIN="$LOVE" node tools/check-array-index.mjs
-LOVE_BIN="$LOVE" node tools/check-hooks-raster.mjs
-LOVE_BIN="$LOVE" node tools/check-authored-midi.mjs
+run node tools/check-graph.mjs
+run node tools/check-graph.mjs --storage
+run node tools/check-graph.mjs --upstream
+run node tools/check-graph.mjs --corpus
+run node tools/check-graph.mjs --coverage
+run node tools/check-graph.mjs --variants
+run node tools/check-graph.mjs --boundary
+run node tools/check-capture.mjs
+run node tools/check-array-index.mjs
+run node tools/check-hooks-raster.mjs
+run node tools/check-authored-midi.mjs

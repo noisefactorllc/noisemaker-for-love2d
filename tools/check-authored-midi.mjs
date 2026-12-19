@@ -25,4 +25,15 @@ try {
   assert.deepEqual(report.cases[0].midiSnapshot,expected,side+' must consume every authored note in order')
  }
  console.log('AUTHORED-MIDI-PIXELS source notes consumed by both renderers')
+ // The authored fixture's authority golden carries no structure, so a run that
+ // includes it reports one uninformative case. A scoped parity receipt needs
+ // uninformative 0, so qualify the informative control on its own.
+ const control='supplemental-synth_roll-midi'
+ const receipt=mkdtempSync(join(tmpdir(),'love-authored-midi-control-'))
+ try {
+  const scoped=spawnSync(process.execPath,['tools/parity.mjs','--tier','all','--ids',control,'--out',receipt],
+   {cwd:root,env:process.env,stdio:'inherit'})
+  if(scoped.error)throw scoped.error
+  assert.equal(scoped.status,0,'The informative MIDI control must pass parity on its own')
+ } finally {rmSync(receipt,{recursive:true,force:true})}
 } finally {rmSync(output,{recursive:true,force:true})}
