@@ -215,7 +215,7 @@ local palettes={
 {offset={0.56,0.35,0.14},amp={0.68,0.79,0.57},freq={1,1,1},phase={0.73,0.9,0.99},mode=3}
 }
 function M.expandPalette(index)
-  if type(index)~='number' or index%1~=0 or index<=0 or index>#palettes then return nil end
+  if type(index)~='number' or index~=index or index==math.huge or index==-math.huge or index%1~=0 or index<=0 or index>#palettes then return nil end
   local entry=palettes[index]
   if not entry then error('Palette index must be an integer') end
   local function copy(a) local out={};for i,v in ipairs(a) do out[i]=v end;return out end

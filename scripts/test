@@ -17,67 +17,29 @@ if [ -n "${NM_CHANGED_FILES:-}" ]; then
   focused=1
   for changed in $NM_CHANGED_FILES; do
     case "$changed" in
-      parity/reference.json|parity/near-policy.json|parity/corpus.json|\
-      noisemaker/shaders/source/*|scripts/test|\
-      tools/check-frontend.mjs) ;;
-      noisemaker/catalog/*|tests/catalog.lua) catalog=1 ;;
-      noisemaker/runtime/*|tests/runtime/cpu.lua|tests/runtime/parameters/main.lua|tests/runtime/pass_clear/*|tests/runtime/pass_viewport/*) runtime=1 ;;
-      noisemaker/compiler/*|tests/compiler/*) compiler=1 ;;
+      parity/*|.nm-test-shards|scripts/test|noisemaker/shaders/source/*|\
+      tests/*.test.mjs|tools/check-frontend.mjs|tools/reference.mjs) ;;
+      tools/import-catalog.mjs|tools/check-portable.mjs|noisemaker/catalog/*|tests/catalog.lua) catalog=1 ;;
+      tools/import-palettes.mjs|tools/check-inputs.mjs|tools/check-hooks.mjs|tools/check-hooks-raster.mjs|\
+      noisemaker/runtime/*|tests/runtime/*) runtime=1 ;;
+      tools/import-shaders.mjs|tools/import-corpus.mjs) ;;
+      tools/check-graph.mjs|noisemaker/compiler/*|tests/compiler/*) compiler=1 ;;
       *) focused=0 ;;
     esac
   done
 fi
-if [ "$focused" -eq 1 ]; then
-  node --test tests/catalog.test.mjs tests/boundary.test.mjs tests/reference.test.mjs tests/near-policy.test.mjs
-  node tools/import-catalog.mjs --check
-  node tools/import-palettes.mjs --check
-  node tools/import-shaders.mjs --check
-  node tools/import-corpus.mjs --check
-  if [ -n "${LOVE_BIN:-}" ]; then
-    LOVE="$LOVE_BIN"
-  elif command -v love >/dev/null 2>&1; then
-    LOVE=$(command -v love)
-  else
-    echo 'scripts/test: LÖVE is required for the focused lane; set LOVE_BIN.' >&2
-    exit 1
-  fi
-  # The compiler tests and the graph differential exercise noisemaker/compiler.
-  if [ "$compiler" -eq 1 ]; then
-    "$LOVE" tests/compiler
-  fi
-  if [ "$runtime" -eq 1 ] || [ "$compiler" -eq 1 ]; then
-    node tools/check-graph.mjs
-  fi
-  # The catalog validator and the portable differential read noisemaker/catalog.
-  if [ "$catalog" -eq 1 ]; then
-    LOVE_BIN="$LOVE" node tools/check-portable.mjs
-  fi
-  if [ "$catalog" -eq 1 ] || [ "$runtime" -eq 1 ]; then
-    "$LOVE" tests/unit
-  fi
-  if [ "$runtime" -eq 1 ]; then
-    "$LOVE" tests/runtime/pass_clear
-    "$LOVE" tests/runtime/pass_viewport
-    # The hooks manager lives in noisemaker/runtime: run the parameter suite and
-    # the hooks lifecycle differential that exercise it for runtime changes.
-    "$LOVE" tests/runtime/parameters
-    LOVE_BIN="$LOVE" node tools/check-hooks.mjs
-    # The inputs differential exercises noisemaker/runtime/inputs.lua.
-    LOVE_BIN="$LOVE" node tools/check-inputs.mjs
-  fi
-  # The frontend differential exercises the reference lock and tools/check-frontend.mjs.
-  LOVE_BIN="$LOVE" node tools/check-frontend.mjs
-  exit 0
-fi
 # Sharding: the test runner passes NM_SHARD_INDEX and NM_SHARD_COUNT from
-# .nm-test-shards, whose value must equal the number of shards in this map.
+# .nm-test-shards, whose value must equal the number of shards in each map.
 # One character per step, in step order, gives the shard that owns that step.
-# Steps are grouped by cost so that no shard carries two heavy steps.
+# Both lanes number their steps from one so the maps stay aligned; a step the
+# focused lane does not need still consumes its position, and its command is
+# skipped. Steps are grouped by cost so that no shard carries two heavy steps.
 # With the variables unset the entrypoint runs every step, as before.
-step_shards="0 1111111111 2222222 3333 4444"
+full_steps="0 1111111111 2222222 3333 4444"
+focused_steps="0 111111 22222 33 4"
 shard_count=${NM_SHARD_COUNT:-}
 shard_index=${NM_SHARD_INDEX:-}
-shard_total=$(printf '%s' "$step_shards" | tr -d ' ' | fold -w1 | sort -u | wc -l | tr -d ' ')
+shard_total=$(printf '%s' "$full_steps" | tr -d ' ' | fold -w1 | sort -u | wc -l | tr -d ' ')
 if [ -n "$shard_count" ]; then
   case $shard_count in ''|*[!0-9]*) echo 'scripts/test: NM_SHARD_COUNT must be a number.' >&2; exit 1 ;; esac
   case $shard_index in ''|*[!0-9]*) echo 'scripts/test: NM_SHARD_INDEX must be a number when NM_SHARD_COUNT is set.' >&2; exit 1 ;; esac
@@ -91,23 +53,63 @@ if [ -n "$shard_count" ]; then
   fi
 fi
 step=0
-run() {
+run_if() {
+  needed=$1
+  shift
   step=$((step+1))
   if [ -n "$shard_count" ]; then
-    shard_of_step=$(printf '%s' "$step_shards" | tr -d ' ' | cut -c"$step")
+    shard_of_step=$(printf '%s' "$shard_map" | tr -d ' ' | cut -c"$step")
     if [ -z "$shard_of_step" ]; then
-      echo "scripts/test: no shard for step $step; add it to step_shards." >&2
+      echo "scripts/test: no shard for step $step; add it to the step map." >&2
       exit 1
     fi
     [ "$shard_of_step" -eq "$shard_index" ] || return 0
   fi
+  [ "$needed" -eq 1 ] || return 0
   "$@"
 }
-run node --test tests/*.test.mjs
-run node tools/import-catalog.mjs --check
-run node tools/import-palettes.mjs --check
-run node tools/import-shaders.mjs --check
-run node tools/import-corpus.mjs --check
+if [ "$focused" -eq 1 ]; then
+  shard_map=$focused_steps
+  if [ -n "${LOVE_BIN:-}" ]; then
+    LOVE="$LOVE_BIN"
+  elif command -v love >/dev/null 2>&1; then
+    LOVE=$(command -v love)
+  else
+    echo 'scripts/test: LÖVE is required for the focused lane; set LOVE_BIN.' >&2
+    exit 1
+  fi
+  export LOVE_BIN="$LOVE"
+  unit=0
+  if [ "$catalog" -eq 1 ] || [ "$runtime" -eq 1 ]; then unit=1; fi
+  graph=0
+  if [ "$runtime" -eq 1 ] || [ "$compiler" -eq 1 ]; then graph=1; fi
+  run_if 1 node --test tests/catalog.test.mjs tests/boundary.test.mjs tests/reference.test.mjs tests/near-policy.test.mjs
+  run_if 1 node tools/import-catalog.mjs --check
+  run_if 1 node tools/import-palettes.mjs --check
+  run_if 1 node tools/import-shaders.mjs --check
+  run_if 1 node tools/import-corpus.mjs --check
+  # The compiler tests and the graph differential exercise noisemaker/compiler.
+  run_if "$compiler" "$LOVE" tests/compiler
+  # The catalog validator and the runtime suites read noisemaker/catalog.
+  run_if "$unit" "$LOVE" tests/unit
+  # The hooks manager and the inputs module live in noisemaker/runtime.
+  run_if "$runtime" "$LOVE" tests/runtime/pass_clear
+  run_if "$runtime" "$LOVE" tests/runtime/pass_viewport
+  run_if "$runtime" "$LOVE" tests/runtime/parameters
+  run_if "$graph" node tools/check-graph.mjs
+  run_if "$catalog" node tools/check-portable.mjs
+  run_if "$runtime" node tools/check-hooks.mjs
+  run_if "$runtime" node tools/check-inputs.mjs
+  # The frontend differential exercises the reference lock and tools/check-frontend.mjs.
+  run_if 1 node tools/check-frontend.mjs
+  exit 0
+fi
+shard_map=$full_steps
+run_if 1 node --test tests/*.test.mjs
+run_if 1 node tools/import-catalog.mjs --check
+run_if 1 node tools/import-palettes.mjs --check
+run_if 1 node tools/import-shaders.mjs --check
+run_if 1 node tools/import-corpus.mjs --check
 # The capture tools launch a Playwright browser and require the Playwright
 # module. The CI workflow installs both before this entrypoint; a bare check
 # environment may not have any.
@@ -127,22 +129,22 @@ else
   exit 1
 fi
 export LOVE_BIN="$LOVE"
-run "$LOVE" tests/unit
-run "$LOVE" tests/compiler
-run "$LOVE" tests/shaders
-run "$LOVE" tests/runtime/pass_clear
-run "$LOVE" tests/runtime/pass_viewport
+run_if 1 "$LOVE" tests/unit
+run_if 1 "$LOVE" tests/compiler
+run_if 1 "$LOVE" tests/shaders
+run_if 1 "$LOVE" tests/runtime/pass_clear
+run_if 1 "$LOVE" tests/runtime/pass_viewport
 for tool in check-frontend check-portable check-automation check-inputs check-hooks; do
-  run node "tools/$tool.mjs"
+  run_if 1 node "tools/$tool.mjs"
 done
-run node tools/check-graph.mjs
-run node tools/check-graph.mjs --storage
-run node tools/check-graph.mjs --upstream
-run node tools/check-graph.mjs --corpus
-run node tools/check-graph.mjs --coverage
-run node tools/check-graph.mjs --variants
-run node tools/check-graph.mjs --boundary
-run node tools/check-capture.mjs
-run node tools/check-array-index.mjs
-run node tools/check-hooks-raster.mjs
-run node tools/check-authored-midi.mjs
+run_if 1 node tools/check-graph.mjs
+run_if 1 node tools/check-graph.mjs --storage
+run_if 1 node tools/check-graph.mjs --upstream
+run_if 1 node tools/check-graph.mjs --corpus
+run_if 1 node tools/check-graph.mjs --coverage
+run_if 1 node tools/check-graph.mjs --variants
+run_if 1 node tools/check-graph.mjs --boundary
+run_if 1 node tools/check-capture.mjs
+run_if 1 node tools/check-array-index.mjs
+run_if 1 node tools/check-hooks-raster.mjs
+run_if 1 node tools/check-authored-midi.mjs

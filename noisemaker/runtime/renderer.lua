@@ -452,6 +452,11 @@ function Renderer:setParameter(stepIndex,name,value)
  end
  local palette
  if name=='palette' then
+  -- Upstream expandPalette returns null for a non-integer index and the caller
+  -- skips the expansion; a palette parameter that has no expansion stays refused.
+  if type(value)=='number' and (value~=value or value==math.huge or value==-math.huge or value%1~=0) then
+   return nil,{{stage='parameter',code='ERR_UNIFORM_VALUE',message='Palette index must be an integer'}}
+  end
   local expanded,result=pcall(inputlib.expandPalette,value)
   if not expanded then return nil,{{stage='parameter',code='ERR_UNIFORM_VALUE',message=tostring(result)}} end
   palette=result
