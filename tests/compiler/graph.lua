@@ -491,6 +491,8 @@ do
       tostring(rejected.diagnostics[1] and rejected.diagnostics[1].message))
     assert(rejected.diagnostics[1].identifier == 'b')
 
+    assertCompiled('catalog after the starter registration is cleared')
+
     for _, input in ipairs({ 'inputGeo', 'inputXyz', 'inputVel', 'inputRgba' }) do
       local geo = { name = 'Geo input', namespace = 'user', func = 'geoInput', globals = {},
         passes = { { name = 'render', program = 'main', inputs = { tex = input }, outputs = { fragColor = 'outputTex' } } },
