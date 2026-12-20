@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -99,27 +99,49 @@ export async function resolveReference({ projectRoot = DEFAULT_PROJECT_ROOT, ref
       return { root: cached.root, lock, sourceIdentity: structuredClone(cached.sourceIdentity) }
     }
     const cache = mkdtempSync(join(tmpdir(), 'noisemaker-locked-reference-'))
-    const bare = join(cache, 'authority.git')
     root = join(cache, 'source')
     try {
       mkdirSync(root)
-      execFileSync('git', ['clone', '--quiet', '--bare', lock.repository, bare], { stdio: 'pipe' })
-      const revision = git(bare, ['rev-parse', lock.commit])
+      const sharedRoot = join(process.env.NM_REFERENCE_CACHE || join(tmpdir(), 'noisemaker-reference-cache'))
+      mkdirSync(sharedRoot, { recursive: true })
+      const sharedBare = join(sharedRoot, `${lock.repository.replace(/[^A-Za-z0-9]+/g, '-')}-${lock.commit}.git`)
+      const resolvesLocked = dir => {
+        try {
+          return existsSync(join(dir, 'HEAD')) && git(sharedRoot, ['--git-dir', dir, 'rev-parse', '--verify', '--quiet', `${lock.commit}^{commit}`]) === lock.commit
+        } catch {
+          return false
+        }
+      }
+      let bareDir = sharedBare
+      if (!resolvesLocked(sharedBare)) {
+        const staging = join(sharedRoot, `.staging-${process.pid}-${Date.now()}.git`)
+        execFileSync('git', ['clone', '--quiet', '--bare', lock.repository, staging], { stdio: 'pipe' })
+        try {
+          renameSync(staging, sharedBare)
+        } catch {
+          if (resolvesLocked(sharedBare)) {
+            rmSync(staging, { recursive: true, force: true })
+          } else {
+            bareDir = staging
+            process.once('exit', () => rmSync(staging, { recursive: true, force: true }))
+          }
+        }
+      }
+      const revision = git(bareDir, ['rev-parse', lock.commit])
       if (revision !== lock.commit) throw new Error(`Locked commit unavailable: ${lock.commit}`)
-      const treePaths = git(bare, ['ls-tree', '-r', '--name-only', '-z', lock.commit]).split('\0').filter(Boolean)
+      const treePaths = git(bareDir, ['ls-tree', '-r', '--name-only', '-z', lock.commit]).split('\0').filter(Boolean)
       const archivePaths = ['LICENSE', 'package.json', 'shaders/src', 'shaders/effects', 'share/palettes.json', 'share/meshes']
         .filter(path => treePaths.some(file => file === path || file.startsWith(path + '/')))
-      const treeEntries = git(bare, ['ls-tree', '-r', '-z', lock.commit, '--', ...archivePaths]).split('\0')
+      const treeEntries = git(bareDir, ['ls-tree', '-r', '-z', lock.commit, '--', ...archivePaths]).split('\0')
       if (treeEntries.some(entry => entry.startsWith('120000 '))) throw new Error('Locked source archive contains a symlink')
       // Committed bytes, whatever the host's core.autocrlf (Git for Windows defaults to true).
-      const archive = execFileSync('git', ['-c', 'core.autocrlf=false', `--git-dir=${bare}`, 'archive', lock.commit, ...archivePaths], { maxBuffer: 128 * 1024 * 1024 })
+      const archive = execFileSync('git', ['-c', 'core.autocrlf=false', `--git-dir=${bareDir}`, 'archive', lock.commit, ...archivePaths], { maxBuffer: 128 * 1024 * 1024 })
       execFileSync('tar', ['-xf', '-', '-C', root], { input: archive, env: { ...process.env, LC_ALL: 'C' } })
       const files = treePaths.filter(path => SOURCE_PREFIXES.some(prefix => path.startsWith(prefix)) || SOURCE_FILES.has(path)).sort()
       const hashes = hashReferenceFiles(root, files)
       const digest = createHash('sha256')
       for (const path of files) digest.update(`${path}\0${hashes[path]}\n`)
       sourceIdentity = { revision, dirty: false, fileCount: files.length, sourceSha256: digest.digest('hex'), files: hashes }
-      rmSync(bare, { recursive: true, force: true })
       archiveCache.set(cacheKey, { cache, root, sourceIdentity })
     } catch (error) {
       rmSync(cache, { recursive: true, force: true })
