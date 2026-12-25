@@ -269,10 +269,12 @@ function M.parse(tokens,options)
     if call.name=='from' then return transformFrom(call,nameToken) end
     if call.name=='osc' then
       local valid=set{'type','min','max','speed','offset','seed'}
+      local oscKinds=set{'sine','tri','saw','sawInv','square','noise','noise1d','noise2d'}
       local only=true
       for _,key in ipairs(values.keys(kwargs)) do if not valid[key] then only=false end end
       local first=args[1]
-      local firstKind=first and first.type=='Member' and first.path and first.path[1]=='oscKind'
+      local firstKind=first and ((first.type=='Member' and first.path and first.path[1]=='oscKind')
+        or (first.type=='Ident' and oscKinds[first.name]))
       local bare=#args==0 and #values.keys(kwargs)==0
       if kwargs.type or firstKind or bare or (#values.keys(kwargs)>0 and only) then
         return transformParamCall(call,nameToken,'osc')
