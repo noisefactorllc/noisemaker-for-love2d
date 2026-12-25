@@ -79,6 +79,22 @@ local descriptorFields = {
   Midi={'channel','mode','min','max','sensitivity','name','id','cc','nrpn','zone','members'},
   Audio={'band','min','max','channel','name','id'},
 }
+local standardEnums = {
+  channel={r=0,g=1,b=2,a=3}, color={mono=0,rgb=1,hsv=2},
+  oscType={sine=0,linear=1,sawtooth=2,sawtoothInv=3,square=4,noise1d=5,noise2d=6},
+  oscKind={sine=0,tri=1,saw=2,sawInv=3,square=4,noise=5,noise1d=5,noise2d=6},
+  midiMode={noteChange=0,gateNote=1,gateVelocity=2,triggerNote=3,velocity=4,cc=5,cc14=6,nrpn=7,pitchBend=8,pressure=9,polyPressure=10},
+  midiZone={lower=0,upper=1}, audioBand={low=0,mid=1,high=2,vol=3,raw=4}
+}
+local descriptorEnumFields = {
+  Oscillator = { oscType = 'oscKind' },
+  Midi = { mode = 'midiMode', zone = 'midiZone' },
+  Audio = { band = 'audioBand' },
+}
+local function isDescriptorChoiceLiteral(node, enumName)
+  local table_ = standardEnums[enumName]
+  return type(node) == 'table' and node.type == 'Ident' and table_ ~= nil and table_[node.name] ~= nil
+end
 local function arraycopy(value)
   local result = {}
   for i, item in ipairs(value or {}) do result[i] = copy(item) end
@@ -123,7 +139,23 @@ local function resolveCallAlias(call, symbols, resolveName)
   return call, false
 end
 
-local function substituteSymbol(node, symbols, diagnostic, resolving, resolveName, expanding)
+local substituteSymbol
+local function substitutePickChoice(node, enumName, symbols, diagnostic, resolving, resolveName, expanding)
+  if isDescriptorChoiceLiteral(node, enumName) then return copy(node) end
+  if type(node) == 'table' and node.type == 'Random' and node.fn == 'pick' then
+    local result = copy(node)
+    for i, arg in ipairs(node.args or {}) do
+      result.args[i] = substitutePickChoice(arg, enumName, symbols, diagnostic, resolving, resolveName, expanding)
+    end
+    for k, arg in pairs(node.kwargs or {}) do
+      result.kwargs[k] = substituteSymbol(arg, symbols, diagnostic, resolving, resolveName, expanding)
+    end
+    return result
+  end
+  return substituteSymbol(node, symbols, diagnostic, resolving, resolveName, expanding)
+end
+
+substituteSymbol = function(node, symbols, diagnostic, resolving, resolveName, expanding)
   if type(node) ~= 'table' or node == NULL then return node end
   resolving = resolving or {}
   expanding = expanding or {}
@@ -150,8 +182,19 @@ local function substituteSymbol(node, symbols, diagnostic, resolving, resolveNam
   end
   local fields=descriptorFields[node.type]
   if fields then
+    local enumFields=descriptorEnumFields[node.type]
     local result=copy(node)
-    for _,key in ipairs(fields) do result[key]=substituteSymbol(node[key],symbols,diagnostic,resolving,resolveName,expanding) end
+    for _,key in ipairs(fields) do
+      local enumName=enumFields and enumFields[key]
+      local fieldNode=node[key]
+      if enumName and isDescriptorChoiceLiteral(fieldNode, enumName) then
+        result[key]=copy(fieldNode)
+      elseif enumName and type(fieldNode)=='table' and fieldNode.type=='Random' and fieldNode.fn=='pick' then
+        result[key]=substitutePickChoice(fieldNode,enumName,symbols,diagnostic,resolving,resolveName,expanding)
+      else
+        result[key]=substituteSymbol(fieldNode,symbols,diagnostic,resolving,resolveName,expanding)
+      end
+    end
     return result
   end
   if node.type=='Chain' then
@@ -236,14 +279,7 @@ local function enumValue(path, symbols)
     return definition and definition.choices and definition.choices[path[4]] or nil
   end
   if #path == 2 and path[1]=='palette' then return require('noisemaker.catalog.palettes').names[path[2]] end
-  local standard = {
-    channel={r=0,g=1,b=2,a=3}, color={mono=0,rgb=1,hsv=2},
-    oscType={sine=0,linear=1,sawtooth=2,sawtoothInv=3,square=4,noise1d=5,noise2d=6},
-    oscKind={sine=0,tri=1,saw=2,sawInv=3,square=4,noise=5,noise1d=5,noise2d=6},
-    midiMode={noteChange=0,gateNote=1,gateVelocity=2,triggerNote=3,velocity=4,cc=5,cc14=6,nrpn=7,pitchBend=8,pressure=9,polyPressure=10},
-    midiZone={lower=0,upper=1}, audioBand={low=0,mid=1,high=2,vol=3,raw=4}
-  }
-  if #path == 2 then return standard[path[1]] and standard[path[1]][path[2]] end
+  if #path == 2 then return standardEnums[path[1]] and standardEnums[path[1]][path[2]] end
   return nil
 end
 
@@ -746,7 +782,17 @@ function M.validate(ast)
   end
   -- A statement that reads a variable before any let assigns it gets S003 "Variable used
   -- before assignment" at the identifier. Other diagnostics for that identifier are not added.
-  local function reportReadsBeforeLet(node)
+  local reportReadsBeforeLet
+  local function reportPickReadsBeforeLet(node, enumName)
+    if isDescriptorChoiceLiteral(node, enumName) then return end
+    if type(node) == 'table' and node.type == 'Random' and node.fn == 'pick' then
+      for _, arg in ipairs(node.args or {}) do reportPickReadsBeforeLet(arg, enumName) end
+      for _, key in ipairs(values.keys(node.kwargs or {})) do reportReadsBeforeLet(node.kwargs[key]) end
+      return
+    end
+    reportReadsBeforeLet(node)
+  end
+  reportReadsBeforeLet = function(node)
     if next(pendingLets) == nil or type(node) ~= 'table' or node == NULL or node == values.UNDEFINED then return end
     if node.type == 'Ident' and pendingLets[node.name] and not symbols[node.name] then
       if not readsBeforeLet[node] then
@@ -757,7 +803,18 @@ function M.validate(ast)
       end
       return
     end
-    for _, key in ipairs(values.keys(node)) do reportReadsBeforeLet(node[key]) end
+    local enumFields = descriptorEnumFields[node.type]
+    for _, key in ipairs(values.keys(node)) do
+      local enumName = enumFields and enumFields[key]
+      local child = node[key]
+      if enumName and isDescriptorChoiceLiteral(child, enumName) then
+        -- Descriptor enum choice keyword; never reads a let binding.
+      elseif enumName and type(child) == 'table' and child.type == 'Random' and child.fn == 'pick' then
+        reportPickReadsBeforeLet(child, enumName)
+      else
+        reportReadsBeforeLet(child)
+      end
+    end
   end
   local partDecls,partOrder={},{}
   for _,decl in ipairs(ast.parts or {}) do
