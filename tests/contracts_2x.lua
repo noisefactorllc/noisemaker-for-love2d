@@ -902,6 +902,101 @@ do
   assert(countKeys(xyzIns) == 1, 'cooperating flow() instances share global_xyz on particleId')
 end
 
+-- Labelled pointsEmit(_id: "emit") propagates its element-scoped XYZ/velocity/RGBA particle
+-- keys through downstream life() modifier passes and pointsRender(), distinct from an unlabelled control.
+do
+  local expander = require('noisemaker.compiler.expander')
+  local graphMod = require('noisemaker.runtime.graph')
+
+  local function collectParticleChain(graph)
+    local emitInit, lifeBase, lifeAgent
+    local renderDeposits = {}
+    for _, pass in ipairs(graph.passes) do
+      if pass.effectFunc == 'pointsEmit' and pass.outputs and pass.outputs.outXYZ then
+        assert(not emitInit, 'expected a single pointsEmit init pass')
+        emitInit = pass
+      elseif pass.effectFunc == 'life' and pass.outputs and pass.outputs.outXYZ and pass.outputs.outVel then
+        assert(not lifeAgent, 'expected a single life agent pass')
+        lifeAgent = pass
+      elseif pass.effectFunc == 'life' and pass.inputs and pass.inputs.xyzTex then
+        assert(not lifeBase, 'expected a single life baseColor pass')
+        lifeBase = pass
+      elseif pass.effectFunc == 'pointsRender' and pass.inputs and pass.inputs.xyzTex then
+        renderDeposits[#renderDeposits + 1] = pass
+      end
+    end
+    assert(emitInit, 'missing pointsEmit init pass')
+    assert(lifeBase, 'missing life baseColor pass')
+    assert(lifeAgent, 'missing life agent pass')
+    assert(#renderDeposits >= 1, 'missing pointsRender deposit passes')
+    return emitInit, lifeBase, lifeAgent, renderDeposits
+  end
+
+  local gLabelled = assert(compiler.compile(table.concat({
+    'search synth, points, render',
+    'noise().pointsEmit(_id: "emit").life().pointsRender().write(o0)',
+    'render(o0)',
+  }, '\n')))
+  local okLabelled, labelledDiags = graphMod.validate(gLabelled)
+  assert(okLabelled, 'labelled particle graph must validate: ' .. tostring(labelledDiags and labelledDiags[1] and labelledDiags[1].message))
+
+  local emitInit, lifeBase, lifeAgent, renderDeposits = collectParticleChain(gLabelled)
+  assert(type(emitInit.effectKey) == 'string' and emitInit.effectKey:match('pointsEmit$') ~= nil,
+    'labelled pointsEmit must carry resolved pointsEmit effectKey, got ' .. tostring(emitInit.effectKey))
+  local expectedScope = expander.elementStateKey('emit', emitInit.effectKey)
+  local xyzKey = 'global_xyz_' .. expectedScope
+  local velKey = 'global_vel_' .. expectedScope
+  local rgbaKey = 'global_rgba_' .. expectedScope
+
+  assert(emitInit.stateId == expectedScope, 'labelled pointsEmit pass must carry stateId ' .. expectedScope)
+  assert(emitInit.inputs.xyzTex == xyzKey and emitInit.outputs.outXYZ == xyzKey, 'labelled pointsEmit must use scoped XYZ key')
+  assert(emitInit.inputs.velTex == velKey and emitInit.outputs.outVel == velKey, 'labelled pointsEmit must use scoped velocity key')
+  assert(emitInit.inputs.rgbaTex == rgbaKey and emitInit.outputs.outRGBA == rgbaKey, 'labelled pointsEmit must use scoped RGBA key')
+
+  assert(lifeBase.inputs.xyzTex == xyzKey and lifeBase.inputs.rgbaTex == rgbaKey, 'life baseColor must read labelled XYZ and RGBA keys')
+  assert(lifeAgent.inputs.xyzTex == xyzKey and lifeAgent.outputs.outXYZ == xyzKey, 'life modifier must read/write labelled XYZ key')
+  assert(lifeAgent.inputs.velTex == velKey and lifeAgent.outputs.outVel == velKey, 'life modifier must read/write labelled velocity key')
+  assert(lifeAgent.inputs.rgbaTex == rgbaKey and lifeAgent.outputs.outRGBA == rgbaKey, 'life modifier must read/write labelled RGBA key')
+  for _, dep in ipairs(renderDeposits) do
+    assert(dep.inputs.xyzTex == xyzKey and dep.inputs.rgbaTex == rgbaKey, 'pointsRender deposit must read labelled XYZ and RGBA keys')
+  end
+
+  assert(gLabelled.textures[xyzKey] and gLabelled.textures[velKey] and gLabelled.textures[rgbaKey],
+    'labelled particle graph must allocate scoped global_xyz/vel/rgba textures')
+  local emitMeta = gLabelled.elementKeys and gLabelled.elementKeys.emit
+  assert(emitMeta and emitMeta.key == expectedScope and emitMeta.state and
+    emitMeta.state.global_xyz == xyzKey and emitMeta.state.global_vel == velKey and emitMeta.state.global_rgba == rgbaKey,
+    'labelled graph elementKeys.emit must record scoped global_xyz/vel/rgba state keys')
+
+  local gControl = assert(compiler.compile(table.concat({
+    'search synth, points, render',
+    'noise().pointsEmit().life().pointsRender().write(o0)',
+    'render(o0)',
+  }, '\n')))
+  local okControl, controlDiags = graphMod.validate(gControl)
+  assert(okControl, 'unlabelled control particle graph must validate: ' .. tostring(controlDiags and controlDiags[1] and controlDiags[1].message))
+
+  local ctrlEmit, ctrlLifeBase, ctrlLifeAgent, ctrlRenderDeposits = collectParticleChain(gControl)
+  local ctrlXyz = ctrlEmit.outputs.outXYZ
+  local ctrlVel = ctrlEmit.outputs.outVel
+  local ctrlRgba = ctrlEmit.outputs.outRGBA
+  assert(ctrlEmit.stateId == nil and gControl.elementKeys == nil, 'unlabelled control must not emit elementKeys or stateId')
+  assert(ctrlXyz:match('^global_xyz_node_%d+$') and ctrlXyz ~= xyzKey and not ctrlXyz:find('id_emit@', 1, true),
+    'unlabelled control XYZ key must stay node-scoped: ' .. tostring(ctrlXyz))
+  assert(ctrlVel:match('^global_vel_node_%d+$') and ctrlVel ~= velKey and not ctrlVel:find('id_emit@', 1, true),
+    'unlabelled control velocity key must stay node-scoped: ' .. tostring(ctrlVel))
+  assert(ctrlRgba:match('^global_rgba_node_%d+$') and ctrlRgba ~= rgbaKey and not ctrlRgba:find('id_emit@', 1, true),
+    'unlabelled control RGBA key must stay node-scoped: ' .. tostring(ctrlRgba))
+
+  assert(ctrlLifeBase.inputs.xyzTex == ctrlXyz and ctrlLifeBase.inputs.rgbaTex == ctrlRgba, 'unlabelled life baseColor must read node-scoped keys')
+  assert(ctrlLifeAgent.inputs.xyzTex == ctrlXyz and ctrlLifeAgent.outputs.outXYZ == ctrlXyz, 'unlabelled life modifier must read/write node-scoped XYZ key')
+  assert(ctrlLifeAgent.inputs.velTex == ctrlVel and ctrlLifeAgent.outputs.outVel == ctrlVel, 'unlabelled life modifier must read/write node-scoped velocity key')
+  assert(ctrlLifeAgent.inputs.rgbaTex == ctrlRgba and ctrlLifeAgent.outputs.outRGBA == ctrlRgba, 'unlabelled life modifier must read/write node-scoped RGBA key')
+  for _, dep in ipairs(ctrlRenderDeposits) do
+    assert(dep.inputs.xyzTex == ctrlXyz and dep.inputs.rgbaTex == ctrlRgba, 'unlabelled pointsRender deposit must read node-scoped XYZ and RGBA keys')
+  end
+end
+
 for _, name in ipairs({'privA', 'privB', 'coopOwner', 'coopReader', 'inlineStarter'}) do
   registry.unregisterEffect(name)
   registry.unregisterEffect('user.' .. name)
