@@ -18,6 +18,8 @@ const plain=value=>{
  return value
 }
 export function authoredReplay(authored,MidiState){
+ if(authored.textureInputs!==undefined&&(!Array.isArray(authored.textureInputs)||
+  authored.textureInputs.some(x=>!x||typeof x!=='object'||Array.isArray(x))))throw Error('Invalid texture input')
  if(authored.timeline===undefined){
   if(authored.midiMessages!==undefined||authored.textureInputs?.some(x=>x.afterFrame!==undefined))throw Error('Scheduled MIDI and texture inputs need a timeline')
   return undefined
