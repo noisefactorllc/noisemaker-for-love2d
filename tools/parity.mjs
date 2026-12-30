@@ -16,6 +16,10 @@ import {routeFixtures} from './fixture-route.mjs'
 import {legacyOriginalCases} from './refusal-cases.mjs'
 import {verifyRefusalParity} from './refusal-parity.mjs'
 const root=resolve(import.meta.dirname,'..')
+// Argument handling comes first: a bad option value stops the run before it reads the catalog or
+// resolves the pinned authority, which needs the network. An unknown case ID can only be refused
+// after the case list exists, and that case list comes from the authority.
+const {tier,limit,out,ids}=parseParityArguments(process.argv.slice(2))
 const definitions=JSON.parse(readFileSync(join(root,'noisemaker/catalog/definitions.json')))
 const authority=await resolveReference()
 // Reviewed per-case NEAR policies: each binds the case, the pinned authority, the capture
@@ -26,7 +30,6 @@ const nearPolicies=validateNearPolicies(JSON.parse(readFileSync(join(root,'parit
 const effects=Object.keys(JSON.parse(readFileSync(join(authority.root,'shaders/effects/manifest.json'))))
 if(effects.length!==Object.keys(definitions).length||effects.some(id=>!definitions[id]))throw Error('Candidate catalog differs from locked authority')
 execFileSync(process.execPath,['tools/import-corpus.mjs','--check'],{cwd:root,stdio:'inherit'})
-const {tier,limit,out,ids}=parseParityArguments(process.argv.slice(2))
 const output=resolve(out??join(root,'parity/out',new Date().toISOString().replaceAll(':','-')))
 mkdirSync(output,{recursive:true});mkdirSync(join(output,'inputs'),{recursive:true})
 const sha256=bytes=>createHash('sha256').update(bytes).digest('hex')
