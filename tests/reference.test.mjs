@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
@@ -14,7 +14,7 @@ import {
   loadReferenceLock,
   resolveReference
 } from '../tools/reference.mjs'
-import { exportReference, loadCatalogEffect } from '../tools/export-reference.mjs'
+import { exportReference, loadCatalogEffect, validateManifest } from '../tools/export-reference.mjs'
 
 const projectRoot = resolve(import.meta.dirname, '..')
 const upstreamRoot = process.env.NM_REFERENCE_ROOT ? resolve(process.env.NM_REFERENCE_ROOT) : undefined
@@ -120,6 +120,31 @@ test('fallback materializes the locked tree without a working checkout', async (
   })
 })
 
+test('reference lock rejects partial SHAs, non-GitHub URLs, and trailing whitespace', () => {
+  const project = mkdtempSync(join(tmpdir(), 'love-reference-lock-'))
+  try {
+    mkdirSync(join(project, 'parity'))
+    const lockPath = join(project, 'parity', 'reference.json')
+    for (const lock of [
+      { repository: 'https://github.com/example/reference', commit: 'a'.repeat(39) },
+      { repository: 'https://github.com/example/reference', commit: 'a'.repeat(40) + '\n' },
+      { repository: 'https://github.com/example/reference', commit: 'A'.repeat(40) },
+      { repository: 'git@github.com:example/reference.git', commit: 'a'.repeat(40) },
+      { repository: 'https://github.com/example/reference', commit: 'a'.repeat(40), extra: true }
+    ]) {
+      writeFileSync(lockPath, JSON.stringify(lock))
+      if (lock.extra) {
+        // Unknown keys are inert; the lock is still accepted when the required pair is valid.
+        assert.equal(loadReferenceLock(project).commit, lock.commit)
+        continue
+      }
+      assert.throws(() => loadReferenceLock(project), /Invalid reference lock/, JSON.stringify(lock))
+    }
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+})
+
 test('portable encoding preserves maps, missing, non-finite values, and insertion order', () => {
   const encoded = encodePortable(new Map([['first', undefined], ['second', NaN], ['third', null]]))
   assert.deepEqual(encoded, {
@@ -132,6 +157,33 @@ test('portable encoding preserves maps, missing, non-finite values, and insertio
   })
   class Unsupported { constructor() { this.value = 1 } }
   assert.throws(() => encodePortable(new Unsupported()), /Unsupported portable object/)
+})
+
+test('portable encoding keeps sparse slots distinct from null and shares no cycle state', () => {
+  const sparse = [undefined, , 'tail']
+  const encoded = encodePortable(sparse)
+  assert.equal(encoded.length, 3)
+  assert.deepEqual(encoded[1], { $type: 'undefined' })
+  assert.notDeepEqual(encoded[1], null)
+  assert.notDeepEqual(encodePortable([null]), encoded)
+  // A repeated reference is not a cycle and must encode twice.
+  const shared = { value: 1 }
+  assert.deepEqual(encodePortable([shared, shared]), [{ value: 1 }, { value: 1 }])
+  const cyclic = {}
+  cyclic.self = cyclic
+  assert.throws(() => encodePortable(cyclic), /Circular reference value/)
+  assert.throws(() => encodePortable([[[[cyclic]]]]), /Circular reference value/)
+})
+
+test('hashReferenceFiles refuses absolute, parent, missing, and symlinked authority paths', () => {
+  fixtureRepository((root) => {
+    assert.throws(() => hashReferenceFiles(root, ['/etc/passwd']), /Invalid authority-relative path/)
+    assert.throws(() => hashReferenceFiles(root, ['shaders/../LICENSE']), /Invalid authority-relative path/)
+    assert.throws(() => hashReferenceFiles(root, ['shaders/src/absent.js']), /Missing locked source/)
+    symlinkSync('compiler.js', join(root, 'shaders', 'src', 'alias.js'))
+    assert.throws(() => hashReferenceFiles(root, ['shaders/src/alias.js']), /Symlink authority source/)
+    assert.equal(hashReferenceFiles(root, []).constructor, Object)
+  })
 })
 
 test('reference export is deterministic and includes independent compiler stages', async () => {
@@ -298,6 +350,69 @@ test('shaders/shared files are tracked in source inventory and archived by resol
     rmSync(project, { recursive: true, force: true })
   }
 }))
+
+test('exporter refuses malformed fixture manifests before running any stage', () => {
+  const base = { backend: 'webgl2', width: 8, height: 8, target: 'o0', frame: 0, frames: 1, time: 0, deltaTime: 0, seed: 1, reset: true, inputs: [] }
+  const good = { version: 1, cases: [{ id: 'ok', effects: ['synth/solid'], source: '' }] }
+  assert.doesNotThrow(() => validateManifest(good))
+  assert.doesNotThrow(() => validateManifest({ version: 1, cases: [{ ...good.cases[0], capture: base }] }))
+  for (const [label, manifest, pattern] of [
+    ['version', { version: 2, cases: [] }, /manifest version/],
+    ['no cases', { version: 1 }, /manifest version/],
+    ['duplicate id', { version: 1, cases: [good.cases[0], good.cases[0]] }, /duplicate fixture id/],
+    ['uppercase id', { version: 1, cases: [{ ...good.cases[0], id: 'Okay' }] }, /Invalid or duplicate fixture id/],
+    ['leading dash id', { version: 1, cases: [{ ...good.cases[0], id: '-ok' }] }, /Invalid or duplicate fixture id/],
+    ['unqualified effect', { version: 1, cases: [{ ...good.cases[0], effects: ['solid'] }] }, /Invalid effect id/],
+    ['non-string source', { version: 1, cases: [{ ...good.cases[0], source: 1 }] }, /Invalid fixture source/],
+    ['zero width', { version: 1, cases: [{ ...good.cases[0], capture: { ...base, width: 0 } }] }, /Invalid WebGL2 capture/],
+    ['fractional height', { version: 1, cases: [{ ...good.cases[0], capture: { ...base, height: 1.5 } }] }, /Invalid WebGL2 capture/],
+    ['target out of range', { version: 1, cases: [{ ...good.cases[0], capture: { ...base, target: 'o8' } }] }, /Invalid WebGL2 capture/],
+    ['negative deltaTime', { version: 1, cases: [{ ...good.cases[0], capture: { ...base, deltaTime: -0.1 } }] }, /Invalid WebGL2 capture/],
+    ['infinite seed', { version: 1, cases: [{ ...good.cases[0], capture: { ...base, seed: Infinity } }] }, /Invalid WebGL2 capture/],
+    ['non-integer frames', { version: 1, cases: [{ ...good.cases[0], capture: { ...base, frames: 0 } }] }, /Invalid WebGL2 capture/]
+  ]) {
+    assert.throws(() => validateManifest(manifest), pattern, label)
+  }
+})
+
+test('shared GLSL includes may not read outside the authority shaders tree', async () => {
+  const base = mkdtempSync(join(tmpdir(), 'love-include-escape-'))
+  const root = join(base, 'authority')
+  try {
+    mkdirSync(join(root, 'shaders', 'effects', 'synth', 'probe', 'glsl'), { recursive: true })
+    writeFileSync(join(base, 'outside.glsl'), 'float leak() { return 1.0; }\n')
+    writeFileSync(join(root, 'shaders', 'effects', 'synth', 'probe', 'glsl', 'probe.glsl'), '#include "../../../outside.glsl"\nvoid main() {}\n')
+    mkdirSync(join(root, 'shaders', 'shared'))
+    writeFileSync(join(root, 'shaders', 'shared', 'ok.glsl'), 'float fine() { return 2.0; }\n')
+    const resolvePackageIncludes = ({ declaredIncludes, fileMap, stageEntries }) => ({
+      expandedByStagePath: new Map(stageEntries.map(stage => [stage.stagePath, stage.source])),
+      diagnostics: declaredIncludes.length > 4 ? [{ message: 'too many' }] : []
+    })
+    const reference = { portableIncludes: { resolvePackageIncludes } }
+    const writeDefinition = includes => writeFileSync(
+      join(root, 'shaders', 'effects', 'synth', 'probe', 'definition.json'),
+      JSON.stringify({ format: 'noisemaker-portable-effect', version: 2, includes, passes: { main: { program: 'probe' } } })
+    )
+    for (const include of ['../outside.glsl', '../../outside.glsl', 'shared/../../outside.glsl', '/etc/passwd.glsl']) {
+      writeDefinition([include])
+      await assert.rejects(
+        loadCatalogEffect(root, 'synth/probe', { glsl: { probe: 'combined' } }, reference),
+        /Invalid shared GLSL include/,
+        include
+      )
+    }
+    writeDefinition(['shared/ok.glsl', 'shared/missing.glsl'])
+    await assert.rejects(
+      loadCatalogEffect(root, 'synth/probe', { glsl: { probe: 'combined' } }, reference),
+      /Missing shared GLSL include synth\/probe: shaders\/shared\/missing\.glsl/
+    )
+    writeDefinition(['shared/ok.glsl'])
+    const instance = await loadCatalogEffect(root, 'synth/probe', { glsl: { probe: 'combined' } }, reference)
+    assert.match(instance.shaders.probe.glsl, /void main/)
+  } finally {
+    rmSync(base, { recursive: true, force: true })
+  }
+})
 
 test('loadCatalogEffect normalizes Portable Effect v2 definition.json, composes capabilities, and expands shared GLSL includes', async () => {
   const root = mkdtempSync(join(tmpdir(), 'love-portable-effect-'))

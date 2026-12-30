@@ -171,7 +171,9 @@ export function encodePortable(value, seen = new WeakSet()) {
   if (seen.has(value)) throw new Error('Circular reference value cannot be exported')
   seen.add(value)
   let encoded
-  if (Array.isArray(value)) encoded = value.map(item => encodePortable(item, seen))
+  // Array.from visits holes, so a sparse slot encodes as undefined rather than becoming
+  // an unset index that JSON turns into null and conflates with a real null element.
+  if (Array.isArray(value)) encoded = Array.from(value, item => encodePortable(item, seen))
   else if (value instanceof Map) encoded = { $type: 'map', entries: [...value].map(([key, item]) => [encodePortable(key, seen), encodePortable(item, seen)]) }
   else if (value instanceof Set) encoded = { $type: 'set', values: [...value].map(item => encodePortable(item, seen)) }
   else if (value instanceof Date) encoded = { $type: 'date', value: value.toISOString() }

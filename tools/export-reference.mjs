@@ -65,7 +65,7 @@ function stageError(error) {
   })
 }
 
-function validateManifest(manifest) {
+export function validateManifest(manifest) {
   if (manifest?.version !== 1 || !Array.isArray(manifest.cases)) throw new Error('Invalid fixture manifest version or cases')
   const seen = new Set()
   for (const fixture of manifest.cases) {
@@ -161,6 +161,10 @@ export async function loadCatalogEffect(root, effectId, entry, reference) {
   if (glslIncludes.length > 0 && typeof resolvePackageIncludes === 'function') {
     const sharedFileMap = new Map()
     for (const inc of glslIncludes) {
+      // Includes are authority-relative to shaders/. A definition must not read outside it.
+      if (inc.startsWith('/') || inc.split('/').includes('..')) {
+        throw new Error(`Invalid shared GLSL include ${effectId}: shaders/${inc}`)
+      }
       const incPath = join(root, 'shaders', inc)
       if (!existsSync(incPath)) throw new Error(`Missing shared GLSL include ${effectId}: shaders/${inc}`)
       sharedFileMap.set(inc, new Uint8Array(readFileSync(incPath)))
