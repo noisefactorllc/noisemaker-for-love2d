@@ -12,36 +12,55 @@ const required = [
   'volume_texture', 'state_restoration',
 ]
 const all = [...required, 'half_packing', 'gl_PointSize'].sort()
+const proof = [
+  'noisemaker/runtime/capabilities.lua',
+  'parity/capabilities/main.lua',
+  'parity/capabilities/conf.lua',
+]
+
+function own(object, key) {
+  if (object === null || typeof object !== 'object') return undefined
+  return Object.hasOwn(object, key) ? object[key] : undefined
+}
 
 export function validateCapabilityReport(report) {
   assert.equal(report?.schema, 'noisemaker-love-capabilities-v1')
   assert.equal(report.host?.love?.major, 11)
   assert.equal(report.host?.love?.minor, 5)
   assert.equal(report.host?.renderer?.vendor, 'Apple', 'the GPU lane must use an Apple GPU')
-  assert.match(report.host?.renderer?.device ?? '', /^Apple M\d/, 'the GPU lane must use Apple Silicon')
+  assert.match(report.host?.renderer?.device ?? '', /^Apple M\d[ -~]*$/,
+    'the GPU lane must use Apple Silicon')
   assert.deepEqual(Object.keys(report.probes ?? {}).sort(), all, 'every native probe must run')
   for (const name of required) {
-    assert.equal(report.probes[name].status, 'pass', `required native probe ${name}: ${report.probes[name].reason ?? ''}`)
+    assert.equal(own(report.probes[name], 'status'), 'pass',
+      `required native probe ${name}: ${own(report.probes[name], 'reason') ?? ''}`)
   }
   const half = report.probes.half_packing
-  if (half.status !== 'pass') {
-    assert.equal(half.status, 'unsupported', 'half packing may only lack the direct GLSL builtin')
-    assert.match(half.reason ?? '', /packHalf2x16/, 'identify the missing direct half-packing builtin')
+  if (own(half, 'status') !== 'pass') {
+    assert.equal(own(half, 'status'), 'unsupported', 'half packing may only lack the direct GLSL builtin')
+    const reason = own(half, 'reason') ?? ''
+    assert.match(reason, /^\s*shader compilation\b/,
+      'half packing may only be opted out by a failed shader compilation')
+    assert.match(reason, /'packHalf2x16'/, 'identify the missing direct half-packing builtin')
+    assert.match(reason, /no matching overloaded function/,
+      'identify the missing direct half-packing builtin')
+    assert.doesNotMatch(reason, /\btimed out\b|\bcrash(?:ed)?\b|\breadback\b|\bout of memory\b/i,
+      'a timeout, crash, or readback failure is not the missing direct half-packing builtin')
   }
   const point = report.probes.gl_PointSize
-  if (point.status !== 'pass') {
-    assert.equal(point.status, 'fail', 'only the measured shader point-size limitation is expected')
-    assert.equal(point.reason,
+  if (own(point, 'status') !== 'pass') {
+    assert.equal(own(point, 'status'), 'fail', 'only the measured shader point-size limitation is expected')
+    assert.equal(own(point, 'reason'),
       'PIXEL MISMATCH: gl_PointSize requested widths 1 and 7; observed 1 and 1')
   }
-  const statuses = Object.values(report.probes).map(probe => probe.status)
+  const statuses = Object.values(report.probes).map(probe => own(probe, 'status'))
   for (const status of ['pass', 'fail', 'unsupported']) {
-    assert.equal(report.counts?.[status], statuses.filter(value => value === status).length)
+    assert.equal(own(report.counts, status), statuses.filter(value => value === status).length,
+      `the report count for ${status} must be a measured total`)
   }
   assert.equal(report.ok, statuses.every(status => status === 'pass'))
-  for (const name of ['noisemaker/runtime/capabilities.lua',
-    'parity/capabilities/main.lua', 'parity/capabilities/conf.lua']) {
-    assert.match(report.sourceHashes?.[name] ?? '', /^[0-9a-f]{64}$/, `source hash ${name}`)
+  for (const name of proof) {
+    assert.match(own(report.sourceHashes, name) ?? '', /^[0-9a-f]{64}$/, `source hash ${name}`)
   }
   return {
     device: report.host.renderer.device,
