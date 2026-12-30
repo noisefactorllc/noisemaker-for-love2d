@@ -135,3 +135,112 @@ test('definition validation refuses values that JSON or Lua would silently chang
   Object.defineProperty(hiddenIndex, '0', { enumerable: false })
   assert.throws(() => requireData(hiddenIndex, 'fixture'), /array properties/)
 })
+
+test('definition validation refuses non-finite, cyclic and exotic values at any depth', async () => {
+  const { requireData } = await import('../tools/import-catalog.mjs')
+  assert.throws(() => requireData({ depth: { list: [Number.NaN] } }, 'fixture'), /fixture\.depth\.list\.0: non-finite number/)
+  assert.throws(() => requireData({ positive: Number.POSITIVE_INFINITY }, 'fixture'), /non-finite number/)
+  assert.throws(() => requireData({ negative: Number.NEGATIVE_INFINITY }, 'fixture'), /non-finite number/)
+  const cyclic = { pass: {} }
+  cyclic.pass.self = cyclic
+  assert.throws(() => requireData(cyclic, 'fixture'), /fixture\.pass\.self: cyclic definition data/)
+  assert.throws(() => requireData({ at: new Date(0) }, 'fixture'), /unsupported Date/)
+  assert.throws(() => requireData([new Map()], 'fixture'), /unsupported Map/)
+  assert.throws(() => requireData({ count: 1n }, 'fixture'), /unsupported bigint/)
+  assert.throws(() => requireData({ hook: () => {} }, 'fixture'), /unsupported function/)
+  assert.throws(() => requireData([undefined], 'fixture'), /fixture\.0: unsupported undefined/)
+  assert.throws(() => requireData(Object.defineProperty({}, 'hidden', { value: 1 }), 'fixture'), /non-enumerable properties/)
+})
+
+test('definition validation accepts values JSON and Lua preserve exactly', async () => {
+  const { requireData } = await import('../tools/import-catalog.mjs')
+  const shared = { value: 1 }
+  assert.doesNotThrow(() => requireData({ first: shared, second: shared }, 'fixture'))
+  assert.doesNotThrow(() => requireData(Object.assign(Object.create(null), { value: 1 }), 'fixture'))
+  assert.doesNotThrow(() => requireData({ high: Number.MAX_VALUE, low: -Number.MIN_VALUE, zero: 0 }, 'fixture'))
+  assert.doesNotThrow(() => requireData({ empty: [], missing: null, text: '' }, 'fixture'))
+})
+
+test('shader feature detection ignores commented code and gates vertex-only features by extension', async () => {
+  const { shaderFeatures } = await import('../tools/import-catalog.mjs')
+  const commented = shaderFeatures('/* uniform samplerCube env;\nlayout(std430) buffer Pixels { vec4 p[]; };\nlayout(local_size_x = 8) in; */\nuniform sampler2D image;', '.glsl')
+  assert.deepEqual(commented, {
+    uniformBlock: false, halfPacking: false, vertexId: false, vertexTexelFetch: false, vertexPointSize: false,
+    volumeTexture: false, cubeSampler: false, integerSampler: false, nativeCompute: false, storageBuffer: false,
+  })
+  assert.equal(shaderFeatures('uniform sampler2D image; // uniform samplerCube env', '.glsl').cubeSampler, false)
+  assert.equal(shaderFeatures('// gl_VertexID gl_PointSize texelFetch\nvoid main() {}', '.vert').vertexTexelFetch, false)
+  const fragmentVertexTokens = shaderFeatures('void main() { int i = gl_VertexID; gl_PointSize = 1.0; texelFetch(t, ivec2(i), 0); }', '.frag')
+  assert.equal(fragmentVertexTokens.vertexId, false)
+  assert.equal(fragmentVertexTokens.vertexPointSize, false)
+  assert.equal(fragmentVertexTokens.vertexTexelFetch, false)
+  assert.equal(shaderFeatures('uniform usampler2D indices;', '.glsl').integerSampler, true)
+  assert.equal(shaderFeatures('uniform samplerCubeShadow shadows;', '.glsl').cubeSampler, true)
+  assert.equal(shaderFeatures('void main() { imageStore(target, ivec2(0), vec4(1)); }', '.glsl').storageBuffer, true)
+  assert.equal(shaderFeatures('layout(local_size_x=8) in; void main() {}', '.glsl').nativeCompute, true)
+  assert.equal(shaderFeatures('', '.comp').nativeCompute, true)
+  assert.equal(shaderFeatures('', '.compute').nativeCompute, true)
+})
+
+test('unsupported capability rejection names the effect and the field', async () => {
+  const { shaderFeatures, rejectUnexpected } = await import('../tools/import-catalog.mjs')
+  assert.throws(() => rejectUnexpected('synth/effect', shaderFeatures('', '.comp')), /synth\/effect: unsupported catalog requirement nativeCompute/)
+  assert.throws(() => rejectUnexpected('synth/effect', { cubeSampler: true }), /synth\/effect: unsupported catalog requirement cubeSampler/)
+  assert.doesNotThrow(() => rejectUnexpected('synth/effect', { uniformBlock: true, volumeTexture: true, mrt: true, storageBuffer: false }))
+})
+
+test('compute convention keeps the pass untouched and substitutes only the missing outputs', async () => {
+  const { convertComputeConvention } = await import('../tools/import-catalog.mjs')
+  assert.deepEqual(convertComputeConvention({ type: 'compute', storageTextures: {} }).outputs, { color: 'outputTex' })
+  assert.deepEqual(convertComputeConvention({ type: 'compute', outputs: { outputBuffer: 'next' } }).outputs, { color: 'next' })
+  assert.equal(convertComputeConvention({ type: 'compute', outputs: { color: 'surface', geo: 'normal' } }), null)
+  const pass = { type: 'compute', storageTextures: { state: 'stateTex' }, outputs: { outputBuffer: 'next', state: 'carried' } }
+  const converted = convertComputeConvention(pass)
+  assert.deepEqual(converted.outputs, { color: 'next', state: 'carried' })
+  converted.outputs.state = 'mutated'
+  assert.equal(pass.storageTextures.state, 'stateTex')
+  assert.equal(pass.outputs.outputBuffer, 'next')
+})
+
+test('the command line refuses malformed or repeated options before reading the authority', () => {
+  for (const args of [
+    ['--unknown'],
+    ['--output-root'],
+    ['--output-root', '--check'],
+    ['--check', '--check'],
+    ['--output-root', '/tmp/first', '--output-root', '/tmp/second'],
+  ]) {
+    const result = run(...args)
+    assert.equal(result.status, 1, args.join(' '))
+    assert.match(result.stderr, /usage: node tools\/import-catalog\.mjs \[--check\] \[--output-root DIR\]/, args.join(' '))
+  }
+})
+
+test('generated inventory agrees with the definitions it describes', () => {
+  const definitions = JSON.parse(readFileSync(join(generatedRoot, 'definitions.json'), 'utf8'))
+  const inventory = JSON.parse(readFileSync(join(generatedRoot, 'inventory.json'), 'utf8'))
+  const ids = Object.keys(definitions)
+  assert.deepEqual(Object.keys(inventory.effects), ids)
+  assert.equal(inventory.counts.definitions, ids.length)
+  assert.equal(inventory.counts.sources, inventory.sources.length)
+  assert.equal(inventory.counts.computeTypePasses, ids.reduce((count, id) => count + (definitions[id].passes || []).filter(pass => pass.type === 'compute').length, 0))
+  assert.equal(inventory.counts.webgl2ConversionPasses, ids.reduce((count, id) => count + inventory.effects[id].webgl2Conversions.length, 0))
+  assert.equal(new Set(inventory.sources.map(source => source.path)).size, inventory.sources.length)
+  assert.deepEqual(inventory.sources.map(source => source.path), [...inventory.sources.map(source => source.path)].sort())
+  for (const source of inventory.sources) assert.match(source.sha256, /^[0-9a-f]{64}$/, source.path)
+  for (const [id, effect] of Object.entries(inventory.effects)) {
+    assert.equal(effect.sources.length, inventory.sources.filter(source => source.effect === id).length, id)
+    assert.ok(effect.definition.path.startsWith(`shaders/effects/${id}/`), id)
+    for (const listed of Object.entries(inventory.byFeature).filter(([, owners]) => owners.includes(id))) {
+      assert.equal(effect.features[listed[0]], true, `${id}: ${listed[0]}`)
+    }
+  }
+  for (const [feature, owners] of Object.entries(inventory.byFeature)) {
+    for (const id of owners) assert.equal(inventory.effects[id].features[feature], true, `${id}: ${feature}`)
+  }
+  const header = `-- Generated from ${inventory.authority.commit}; run node tools/import-catalog.mjs to refresh.`
+  assert.ok(readFileSync(join(generatedRoot, 'definitions.lua'), 'utf8').startsWith(header))
+  for (const part of readdirSync(join(generatedRoot, 'definitions'))) {
+    assert.ok(readFileSync(join(generatedRoot, 'definitions', part), 'utf8').startsWith(header), part)
+  }
+})
