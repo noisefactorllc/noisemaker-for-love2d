@@ -28,7 +28,17 @@ function runWith(env){
  const run=spawnSync(process.execPath,['tools/check-hooks-raster.mjs'],{cwd:root,encoding:'utf8',timeout:600000,
   env:{...base,NM_PLAYWRIGHT_MODULE:pathToFileURL(stub).href,NM_STUB_LAUNCH_LOG:log,...env}})
  const launches=existsSync(log)?readFileSync(log,'utf8').trim().split('\n').filter(Boolean).map(line=>JSON.parse(line)):[]
- return {status:run.status,stdout:run.stdout,stderr:run.stderr,launches}
+ return {status:run.status,stdout:run.stdout,stderr:run.stderr,launches,logExists:existsSync(log)}
+}
+// A refused browser plan stops the check before Playwright loads, so no launch is
+// recorded and neither differential summary is printed.
+function assertRefusedBeforeBrowser({status,stdout,stderr,launches,logExists},message){
+ assert.notEqual(status,0)
+ assert.match(stderr,message)
+ assert.equal(launches.length,0)
+ assert.equal(logExists,false)
+ assert.doesNotMatch(stderr,/stub launch/)
+ assert.doesNotMatch(stdout,/HOOKS-VISIBLE-RASTER-DIFFERENTIAL|HOOKS-GPU-RASTER/)
 }
 // The overlay check's own launch, not renderReference's: its stack has no render-reference frame.
 function assertOverlayLaunch(launch){
@@ -57,10 +67,46 @@ test('NM_REFERENCE_GL=native gives the overlay check the same native-OpenGL Fire
 })
 
 test('NM_REFERENCE_GL with Chrome is refused before the overlay check starts a browser',()=>{
- const {status,stdout,stderr,launches}=runWith({NM_REFERENCE_BROWSER:'chrome',NM_REFERENCE_GL:'native'})
+ assertRefusedBeforeBrowser(runWith({NM_REFERENCE_BROWSER:'chrome',NM_REFERENCE_GL:'native'}),/NM_REFERENCE_GL applies only to Firefox/)
+})
+
+test('an unknown NM_REFERENCE_GL value is refused before the overlay check starts a browser',()=>{
+ // No NM_REFERENCE_BROWSER either: the value is rejected on its own, not via the Chrome rule.
+ assertRefusedBeforeBrowser(runWith({NM_REFERENCE_GL:'angle'}),/NM_REFERENCE_GL must be native or unset/)
+})
+
+test('an empty NM_REFERENCE_GL is read as unset, not refused',()=>{
+ // An exported-but-empty variable (NM_REFERENCE_GL= node ...) must take the default path.
+ const run=runWith({NM_REFERENCE_GL:''})
+ assert.doesNotMatch(run.stderr,/NM_REFERENCE_GL must be native or unset|NM_REFERENCE_GL applies only to Firefox/)
+})
+
+test('a browser the plan does not know is refused before the overlay check loads Playwright',()=>{
+ assertRefusedBeforeBrowser(runWith({NM_REFERENCE_BROWSER:'webkit'}),/NM_REFERENCE_BROWSER must be chrome or firefox/)
+})
+
+test('NM_ANGLE_BACKEND with Firefox is refused before the overlay check loads Playwright',()=>{
+ assertRefusedBeforeBrowser(runWith({NM_ANGLE_BACKEND:'gl'}),/NM_ANGLE_BACKEND applies only to Chrome/)
+})
+
+test('browser and GL names match exactly: a differently cased value is refused',()=>{
+ assertRefusedBeforeBrowser(runWith({NM_REFERENCE_BROWSER:'Firefox'}),/NM_REFERENCE_BROWSER must be chrome or firefox/)
+ assertRefusedBeforeBrowser(runWith({NM_REFERENCE_GL:'NATIVE'}),/NM_REFERENCE_GL must be native or unset/)
+})
+
+test('Chrome with NM_ANGLE_BACKEND is a valid plan; the Chrome-only backend is not rejected',()=>{
+ // ANGLE is Chrome's GL path, so the plan must accept the pair and get past validation.
+ const run=runWith({NM_REFERENCE_BROWSER:'chrome',NM_ANGLE_BACKEND:'gl'})
+ assert.doesNotMatch(run.stderr,/NM_ANGLE_BACKEND applies only to Chrome|NM_REFERENCE_BROWSER must be chrome or firefox|NM_REFERENCE_GL must be native or unset/)
+})
+
+test('the browser plan is validated before the overlay check resolves Playwright at all',()=>{
+ // tools/check-hooks-raster.mjs computes the plan on its first line, then imports the
+ // browser module. An unreachable module must not mask a refused plan.
+ const {status,stderr,launches}=runWith({NM_PLAYWRIGHT_MODULE:pathToFileURL(join(work,'missing-browser.mjs')).href,
+  NM_REFERENCE_BROWSER:'chrome',NM_REFERENCE_GL:'native'})
  assert.notEqual(status,0)
  assert.match(stderr,/NM_REFERENCE_GL applies only to Firefox/)
+ assert.doesNotMatch(stderr,/Cannot find (module|package)|ERR_MODULE_NOT_FOUND/)
  assert.equal(launches.length,0)
- // Refused at startup: the overlay comparison never ran.
- assert.doesNotMatch(stdout,/HOOKS-VISIBLE-RASTER-DIFFERENTIAL/)
 })
