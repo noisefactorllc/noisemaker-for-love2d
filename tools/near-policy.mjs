@@ -6,11 +6,22 @@
 const PAIR_KEYS=['referenceSha256','candidateSha256','platform','review']
 const sha256=value=>typeof value==='string'&&/^[0-9a-f]{64}$/.test(value)
 const text=value=>typeof value==='string'&&value.length>0
+const finite=value=>typeof value==='number'&&Number.isFinite(value)
+// Key order in the policy file and in the capture must not decide whether a pair is reviewed.
+const canonical=value=>Array.isArray(value)?value.map(canonical)
+ :value!==null&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value
+const sameProtocol=(left,right)=>left!==null&&typeof left==='object'&&right!==null&&typeof right==='object'&&
+ JSON.stringify(canonical(left))===JSON.stringify(canonical(right))
 
 export function validateNearPolicies(policies){
- if(policies?.version!==1||typeof policies.cases!=='object'||policies.cases===null)throw Error('Invalid parity/near-policy.json')
+ if(policies?.version!==1||typeof policies.cases!=='object'||policies.cases===null||Array.isArray(policies.cases))
+  throw Error('Invalid parity/near-policy.json')
  for(const [id,entry] of Object.entries(policies.cases)){
   if(typeof entry!=='object'||entry===null||Array.isArray(entry))throw Error(`Invalid near policy for ${id}`)
+  // Listed pairs inherit these fields, so they are checked whether or not the entry lists pairs.
+  if(!/^[0-9a-f]{40}$/.test(entry.authority)||entry.protocol===null||typeof entry.protocol!=='object'||Array.isArray(entry.protocol)||
+   !sha256(entry.referenceSha256)||!sha256(entry.candidateSha256)||!finite(entry.maxChannelDelta)||!finite(entry.minSsim)||
+   !text(entry.review))throw Error(`Invalid near policy for ${id}`)
   if(entry.pairs===undefined)continue
   if(!Array.isArray(entry.pairs))throw Error(`Invalid near policy pairs for ${id}`)
   for(const pair of entry.pairs){
@@ -28,12 +39,14 @@ export function validateNearPolicies(policies){
 export function reviewNearCase(policy,{authority,protocol,referenceSha256,candidateSha256,max,ssim}){
  if(!policy)return null
  const pairs=[{referenceSha256:policy.referenceSha256,candidateSha256:policy.candidateSha256},...(policy.pairs||[])]
- return {authority:policy.authority===authority,protocol:JSON.stringify(policy.protocol)===JSON.stringify(protocol),
+ return {authority:policy.authority===authority,protocol:sameProtocol(policy.protocol,protocol),
   reference:pairs.some(pair=>pair.referenceSha256===referenceSha256),candidate:pairs.some(pair=>pair.candidateSha256===candidateSha256),
   pair:pairs.some(pair=>pair.referenceSha256===referenceSha256&&pair.candidateSha256===candidateSha256),
-  bound:max<=policy.maxChannelDelta&&ssim>=policy.minSsim}
+  bound:finite(max)&&finite(ssim)&&max<=policy.maxChannelDelta&&ssim>=policy.minSsim}
 }
 
+// Every check must be present and exactly true; an absent check is not a passing one.
+const CHECKS=['authority','protocol','reference','candidate','pair','bound']
 export function isReviewed(checks){
- return Boolean(checks)&&Object.values(checks).every(Boolean)
+ return checks!==null&&typeof checks==='object'&&CHECKS.every(key=>checks[key]===true)
 }
